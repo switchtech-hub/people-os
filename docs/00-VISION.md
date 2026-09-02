@@ -56,7 +56,7 @@ an oversight:
 | A skills matrix | Five self-declared skills across an entity is high maintenance and low decision value at 26 people | Capability evidence attaches to the cadre file |
 | A learning management system | We do not deliver courses | Track completions and certificates against cadre evidence; link out to the CPSD library |
 | An engagement survey engine | Anonymity is impossible at n=6 and no software fixes that | A form tool, plus a written action-planning ritual |
-| Attendance clock-in | A hybrid, knowledge-work team does not need a time clock | Leave and, if approved later, effort allocation |
+| Attendance clock-in | A hybrid, knowledge-work team does not need a time clock | Leave |
 | Our own tax engine | PAYE bands changed on 1 January 2026 and will change again | A payroll provider behind our own interface — see ADR-0003 |
 | An expenses system | Finance already has one | Out of scope entirely |
 

@@ -46,7 +46,7 @@ Employment      The legal relationship with an employer. A Person may have sever
 
 Assignment      Where the work actually goes. A Person may have several at once.
                   → entity, department, cost centre, reporting line,
-                    percentage of effort, effective from / to
+                    allocation percentage, effective from / to
 ```
 
 **Worked example.** A designer splits time between GX Media House and Switch:
@@ -258,3 +258,4 @@ future reader would otherwise have to reverse-engineer.
 | [0003](adr/0003-payroll-provider-port.md) | Payroll behind a provider interface |
 | [0004](adr/0004-server-rendered-not-spa.md) | Server-rendered Django, not a SPA |
 | [0005](adr/0005-internal-tool-visual-system.md) | Internal tool UI, not the Cinematic design system |
+| [0006](adr/0006-uuid-primary-keys.md) | UUID primary keys on business models |

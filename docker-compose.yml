@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: peopleos
+      POSTGRES_PASSWORD: peopleos
+      POSTGRES_DB: peopleos
+    ports:
+      - "5432:5432"
+    volumes:
+      - peopleos_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U peopleos"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  peopleos_pgdata:

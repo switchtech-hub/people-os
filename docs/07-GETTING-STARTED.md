@@ -94,12 +94,18 @@ it, not at the first review.
 
 ---
 
-## Day 3 onward — Start Stage 0
+## Day 3 onward — Work through Stage 0
 
-Stage 0 is paired with Funso. Do not do it alone. It sets up everything that keeps the
-rest of the project honest, and it is the one stage where getting it wrong is expensive
-to undo — `AUTH_USER_MODEL` in particular cannot be changed after the first migration
-without rebuilding the database.
+**Stage 0 is already built.** You do not implement it — you run it, prove the guardrails
+stop you, and read the reference implementation. `docs/02-ROADMAP.md` has the four parts
+(0.A to 0.D).
+
+It is provided because `AUTH_USER_MODEL` and the base model classes cannot be changed
+after the first migration without rebuilding the database, and because it gives you a
+worked example of what "with tests" means on this project: 68 tests, 100% coverage,
+every guardrail green.
+
+Your first branch is **Step 0.D**, the staging deployment.
 
 ### The loop, every step
 
@@ -124,9 +130,9 @@ without rebuilding the database.
 |---|---|
 | 1 | Read. Set up. Bring your question list to Funso |
 | 2 | Prototype, HR report, meet Phibi |
-| 3 | Step 0.1 with Funso — skeleton |
-| 4 | Step 0.2 with Funso — guardrails, and break each one to prove it works |
-| 5 | Step 0.3 — `lib/` foundations. First solo PR |
+| 3 | Step 0.A — get it running. Step 0.B — break every guardrail and record what it said |
+| 4 | Step 0.C — read `lib/` and its tests. Session with Funso on the four questions |
+| 5 | Step 0.D — staging deploy. Your first pull request |
 
 By the end of week one you will have merged one pull request. That is the goal — not
 volume, but one step done to the standard, so we both know what the standard feels like.

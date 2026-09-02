@@ -3,7 +3,9 @@
 The Greenswitch Group's internal HR platform. Django, server-rendered, PostgreSQL.
 Built and operated in-house for CISD, GX Media House and Switch.
 
-**Status:** pre-Stage 0. No application code yet.
+**Status:** Stage 0 complete and provided — skeleton, base models, effective dating,
+entity scoping, user model, guardrails and CI. 68 tests, 100% coverage.
+Next: Step 0.D, staging deployment.
 
 ---
 
@@ -40,7 +42,7 @@ choosing for yourself.
 ## Quick commands
 
 ```bash
-make install     # install dependencies into the virtualenv
+make install     # install dependencies and the pre-commit hooks
 make up          # start postgres in docker
 make migrate     # apply migrations
 make run         # run the development server

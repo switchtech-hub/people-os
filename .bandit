@@ -1,4 +1,8 @@
-[bandit]
-exclude = /tests,/migrations,/.venv,/node_modules
+exclude_dirs:
+  - "tests"
+  - "migrations"
+  - ".venv"
+  - "node_modules"
 # B101 assert_used: pytest relies on assert.
-skips = B101
+skips:
+  - "B101"

@@ -50,145 +50,111 @@ without asking you how, is a defect.
 
 ---
 
-# Stage 0 — Foundation
+# Stage 0 — Foundation  ·  PROVIDED
 
-**Goal:** an empty but fully governed application. Nothing works yet, and everything
-that will stop us doing this badly is already in place and proven.
+**Stage 0 is already built and merged.** You do not implement it. Your job is to run
+it, understand it, and prove the guardrails work — then build Stage 1 on top.
 
-**Funso pairs with you on this entire stage.** Do not do it alone.
+It is provided for two reasons. First, `AUTH_USER_MODEL` and the base model classes
+cannot be changed after the first migration without rebuilding the database, so they
+are not a good first exercise. Second, you now have a worked reference implementation:
+when a later step says "write the tests", `peopleos/lib/tests/` shows what that means
+here.
 
-**Estimate:** 5 days. **HR review:** no.
+**Estimate:** 3 days to work through. **HR review:** no.
 
----
+### What is in it
 
-### Step 0.1 — Repository and skeleton
+| Area | Where | Notes |
+|---|---|---|
+| Project skeleton | `peopleos/{apps,api,lib,templates,static,settings,tests}` | House layout, per `DEVELOPMENT_GUIDELINES.md` §2 |
+| Settings | `peopleos/settings/{common,local,test,production}.py` | Environment-driven. `SECRET_KEY` has no default |
+| Base models | `peopleos/lib/models/__init__.py` | `ProjectBaseModel`: UUID key, audit trail, write-once fields, optimistic locking |
+| Effective dating | `peopleos/lib/models/effective.py` | `.current()` and `.as_of(date)`. **`effective_to` is inclusive** |
+| View infrastructure | `peopleos/lib/views.py` | `EntityScopedMixin`, `SensitiveReadLogMixin`, `HealthCheckView` |
+| Current user | `peopleos/lib/middleware.py` | Thread-local, feeding the audit fields |
+| User model | `peopleos/apps/accounts/models.py` | Email as identity. Roles and membership come in Stage 1 |
+| Guardrails | `scripts/guardrails.py` | 12 checks. See `CLAUDE.md` §3 |
+| CI and hooks | `.github/workflows/ci.yml`, `.pre-commit-config.yaml` | Coverage floors: 80% overall, 100% for `lib/` |
 
-**Branch:** `feature/POS-0.1-project-skeleton`
+Baseline at handover: **68 tests, 100% coverage, all guardrails and linters clean.**
 
-**Build**
-- `django-admin startproject peopleos`, restructured to the house layout:
-  `peopleos/{apps,api,lib,templates,static,settings,tests}/`
-- Settings package split: `settings/{__init__,common,local,test,production}.py`,
-  environment-driven per `DEVELOPMENT_GUIDELINES.md` §13
-- `manage.py`, `conftest.py`, `Makefile`, `.gitignore`, `.dockerignore`
-- `requirements/{common,dev,test}.pip` — every version pinned exactly
-- `docker-compose.yml` running PostgreSQL 16 and nothing else yet
+### Step 0.A — Get it running
 
-**Do not build yet**
-- Any app. Any model. Any view. Celery. Redis. Docker for the app itself.
+```bash
+python3.12 -m venv .venv && source .venv/bin/activate
+make install
+cp .env.example .env        # then edit it
+make up && make migrate
+make run                    # http://localhost:8000/health/
+make check                  # must be green before you change anything
+```
 
-**Files you will touch:** everything under `peopleos/`, plus the root config files.
+**Acceptance**
+- [ ] `/health/` returns `{"status": "ok", "database": true}`
+- [ ] `make check` passes on a clean checkout
+- [ ] `pre-commit install` has been run
 
-**Acceptance criteria**
-- [ ] `make install` succeeds from a clean virtualenv
-- [ ] `make up && make migrate` succeeds against local PostgreSQL
-- [ ] `make run` serves the Django welcome page at `http://localhost:8000`
-- [ ] `DEBUG` and `SECRET_KEY` have **no defaults** — the app refuses to start without them
-- [ ] `python -c "import peopleos"` works; the package is not named `src` or `app`
+If `make check` is not green on a clean checkout, stop and tell Funso. Never start work
+on a red baseline.
 
-**Tests you must write**
-- `peopleos/tests/test_settings.py` — asserts the app raises on a missing `SECRET_KEY`,
-  and that `DEBUG is False` under the production settings module
+### Step 0.B — Prove the guardrails actually stop you
 
-**Verify locally yourself**
-1. Delete your virtualenv. `make install`. It must work from nothing.
-2. Unset `SECRET_KEY` and run `make run`. It must fail loudly, not start with a default.
-3. `make run` with the env set. Welcome page loads.
+**This is the most important thing you do this week.** An untested guardrail is not a
+guardrail — you have no idea whether it protects you until you have watched it refuse
+something.
 
-**Evidence for the PR:** terminal output of a clean `make install && make migrate`.
+Break each one, run `make check`, record the message, revert:
 
----
+1. Add a model inheriting `models.Model` → `check_models_inherit_base`
+2. Add a `ListView` without `PermissionRequiredMixin` → `check_view_mixins`
+3. Add a view with no security test → `check_security_tests_exist`
+4. Add `cursor.execute("SELECT 1")` in a service → `check_no_raw_sql`
+5. Add `<script src="https://cdn...">` to a template → `check_no_cdn_references`
+6. Put a real surname in a test file → `check_no_real_person_data`
+7. Use an f-string in a `logger.info()` call → `check_no_personal_data_in_logs`
+8. Delete a test until coverage drops below 80% → the coverage gate
+9. Delete a test in `lib/` → the 100% `lib/` gate
 
-### Step 0.2 — The guardrails
+**Deliverable:** a table of nine checks and the exact failure message each produced,
+posted in the channel. Not a claim that you tried — the output.
 
-**Branch:** `feature/POS-0.2-guardrails`
+### Step 0.C — Read the reference implementation
 
-**Build**
-- `.pre-commit-config.yaml` — black, isort, flake8, bandit, detect-secrets,
-  end-of-file-fixer, trailing-whitespace. Line length 120
-- `setup.cfg` (flake8, isort), `pyproject.toml` (black), `.coveragerc` (`fail_under = 80`)
-- `scripts/guardrails.py` — the project-specific checks, already written in this repo.
-  Wire it into pre-commit and CI
-- `.github/workflows/ci.yml` — lint, guardrails, migrations check, tests, coverage
-- `.github/PULL_REQUEST_TEMPLATE.md`
-- `make check` — runs everything CI runs, locally
+Read these four files properly and bring your questions to Funso:
 
-**Do not build yet**
-- Deployment. Docker images for production. Anything Railway.
+- `peopleos/lib/models/__init__.py` — why optimistic locking exists, and what
+  `ConcurrentEditError` protects against
+- `peopleos/lib/models/effective.py` — the inclusive `effective_to` convention
+- `peopleos/lib/views.py` — why `get_object()` is scoped separately from
+  `get_queryset()`, and why denial is 404 rather than 403
+- `peopleos/lib/tests/test_effective.py` — the five boundary cases every dated model
+  must pass
 
-**Acceptance criteria**
-- [ ] `make check` passes on the current tree
-- [ ] CI runs on pull request and blocks merge on failure
-- [ ] `main` is a protected branch requiring a passing CI run and one approval
-- [ ] Deliberately break each guardrail one at a time and confirm it fails.
-      **This is the most important acceptance criterion in Stage 0** — an untested
-      guardrail is not a guardrail
+**Questions worth being able to answer** before you start Stage 1:
 
-**Verify locally yourself**
-Prove each check works by breaking it, running `make check`, and reverting:
-1. Add a model inheriting `models.Model` → `check_models_inherit_base` must fail
-2. Add a `ListView` without `PermissionRequiredMixin` → `check_view_mixins` must fail
-3. Add a view with no security test → `check_security_tests_exist` must fail
-4. Add `cursor.execute("SELECT 1")` → `check_no_raw_sql` must fail
-5. Add `<script src="https://cdn...">` to a template → `check_no_cdn_references` must fail
-6. Drop coverage below 80% → CI must fail
+- Why does `accessible_entity_ids()` return an empty set, and why is that safe?
+- Two people open the same salary record and both save. What happens to the second?
+- A record runs 1 January to 31 March. Does `as_of(31 March)` return it? What about
+  1 April?
+- Why is the primary key a UUID rather than an integer?
 
-**Evidence for the PR:** a table of the six checks, each with the failure message it
-produced. Not a claim that you tested them — the actual output.
-
----
-
-### Step 0.3 — `lib/`: base models and mixins
-
-**Branch:** `feature/POS-0.3-lib-foundations`
-
-**Build**
-- `peopleos/lib/models/__init__.py` — `ProjectBaseModel` composing `SecurityBaseModel`,
-  `FieldImmutabilityControlMixin`, `ConcurrentEditsCheckingBaseModel`, per
-  `DEVELOPMENT_GUIDELINES.md` §4
-- `peopleos/lib/models/effective.py` — `EffectiveDatedModel` and `EffectiveDatedManager`
-  with `.current()` and `.as_of(date)`, per `docs/01-ARCHITECTURE.md` §3
-- `peopleos/lib/views.py` — `EntityScopedMixin`, `SensitiveReadLogMixin`
-- `peopleos/lib/log.py` — `getLogger`
-- `peopleos/lib/middleware.py` — thread-local current user
-
-**Acceptance criteria**
-- [ ] `peopleos/lib/` is at **100% test coverage**. This is a hard floor, not a target
-- [ ] `EffectiveDatedManager.as_of()` returns exactly one row for a date inside a
-      closed period, and zero for a date before the first period
-- [ ] `EntityScopedMixin` filters `get_object()` as well as `get_queryset()`
-- [ ] Audit fields populate automatically on create and on update
-
-**Tests you must write**
-- `peopleos/lib/tests/test_effective.py` — including the boundary cases: the day a
-  period opens, the day it closes, and a gap between periods
-- `peopleos/lib/tests/test_views.py` — `EntityScopedMixin` denies cross-entity access
-  by primary key, returning 404 not 403 (do not leak existence)
-
-**Verify locally yourself**
-1. In `shell_plus`, create two entities and one dated record. Query `.as_of()` on
-   three dates: before, during, after. Confirm counts of 0, 1, 0.
-
----
-
-### Step 0.4 — Staging deployment
+### Step 0.D — Staging deployment  ·  YOUR FIRST STEP
 
 **Branch:** `feature/POS-0.4-staging-deploy`
 
 **Build**
-- Railway staging environment, PostgreSQL attached, environment variables set
-- `/health/` endpoint returning 200 with a database check
-- Deploy on merge to `main`, automatically
-- Sentry wired in, staging DSN
+- Railway staging environment with PostgreSQL attached and environment variables set
+- Deploy automatically on merge to `main`
+- Sentry wired in with the staging DSN, personal fields scrubbed before send
 
 **Acceptance criteria**
 - [ ] `https://{staging}/health/` returns 200 and confirms database connectivity
-- [ ] A merge to `main` deploys without manual steps
-- [ ] A deliberate exception appears in Sentry
+- [ ] A merge to `main` deploys with no manual step
+- [ ] A deliberate exception appears in Sentry, with no personal data in it
 - [ ] A database restore from backup has been performed **once, successfully**, and
-      the steps are written in `docs/RUNBOOK.md`
+      written up in `docs/RUNBOOK.md`
 
-**Verify locally yourself**
 Do the restore. Do not skip it because it is tedious. The first time you need a restore
 must not be the first time you have tried one.
 
@@ -205,22 +171,29 @@ We build access control *before* the data it protects. It is much harder to retr
 
 ---
 
-### Step 1.1 — Custom user model
+### Step 1.1 — Authentication flows
 
-**Branch:** `feature/POS-1.1-user-model`
+**Branch:** `feature/POS-1.1-auth-flows`
+
+The `User` model already exists — it shipped in Stage 0 because `AUTH_USER_MODEL` must
+be set before the first migration. This step adds the screens.
 
 **Build**
-- `apps/accounts` with a custom `User` (email as username, no username field)
 - Login, logout, password change, password reset
-- Google Workspace OAuth is **not** in this step — local auth first
+- A base template and the application shell — sidebar, top bar, messages
+- Session timeout and a "signed out" message
+
+**Do not build yet**
+- Google Workspace OAuth. Local auth first; SSO is a later step with its own ADR
+- Any role logic. That is 1.3
 
 **Acceptance criteria**
-- [ ] `AUTH_USER_MODEL` is set before the first migration is ever applied. Getting this
-      wrong later means rebuilding the database — check it twice
-- [ ] Email is unique, case-insensitive
-- [ ] Login, logout and password reset all work end to end
+- [ ] Login, logout and password reset work end to end against a real inbox in staging
+- [ ] Password reset does not reveal whether an email address exists
+- [ ] Sessions expire, and the expiry is a setting rather than a constant in code
+- [ ] Login is rate-limited
 
-**Tests:** `apps/accounts/tests/test_models.py`, `test_views.py`, `view_security_tests.py`
+**Tests:** `apps/accounts/tests/test_views.py`, `view_security_tests.py`
 
 ---
 
@@ -362,7 +335,7 @@ employer's location. It is a required field. Ask Phibi for the collected values.
 
 **Build**
 - `Assignment`: entity, department, reporting line (FK to Person, **not free text**),
-  percentage of effort, effective from/to
+  allocation percentage, effective from/to
 - Validation: concurrent assignment percentages sum to 100
 - An org chart view rendered from the reporting-line foreign key
 - A data-quality report: unresolved reporting lines, same-cadre supervision,
@@ -597,12 +570,3 @@ control, the cadre pyramid, **gender disaggregation** — which for an organisat
 reporting to donors is not optional — and cost per entity.
 
 Read-only. No new models. Every figure traceable to a record.
-
----
-
-## Deferred, pending a decision
-
-**Effort allocation** — allocating each person's month across entity, project and grant,
-with manager approval and an audit-defensible export. Not currently scheduled. The
-`Assignment` model already carries the percentage field it would build on, so adding it
-later is additive rather than structural.

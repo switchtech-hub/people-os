@@ -14,3 +14,10 @@ Format:
 ---
 
 _No migrations yet. The first entry lands with Step 1.1._
+
+## 2026-09-02 — Initial user model (Funso Oyebami)
+- `accounts.User`: UUID primary key, email as the identity, no username field.
+  Created in Stage 0 because `AUTH_USER_MODEL` must be set before the first migration.
+- `libsupport` test-support models (`Widget`, `DatedRate`, `ScopedThing`) exist only
+  under `peopleos.settings.test` and are never installed elsewhere.
+- Backwards compatible: yes — first migration.

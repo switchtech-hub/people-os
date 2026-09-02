@@ -18,7 +18,7 @@ Three concepts, not one:
 
 - **Person** — one row per human, for life. Identity, contact and statutory data.
 - **Employment** — the legal relationship with an employer. Several over a lifetime.
-- **Assignment** — where the work goes. Several concurrently, each with a percentage.
+- **Assignment** — where the work goes. Several concurrently, each with an allocation percentage.
 
 `Entity` carries `is_legal_employer`. `Employment.employer` points only at flagged
 entities; `Assignment.entity` points at any. No application code branches on how many

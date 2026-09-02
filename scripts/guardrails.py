@@ -27,8 +27,18 @@ PROJECT_PACKAGE = "peopleos"
 
 # Paths never scanned: reference material, migrations, vendored assets, virtualenvs.
 EXCLUDED_PARTS = {
-    ".git", ".venv", "venv", "node_modules", "__pycache__", "htmlcov",
-    "migrations", "vendor", "static", "reference", ".mypy_cache", ".pytest_cache",
+    ".git",
+    ".venv",
+    "venv",
+    "node_modules",
+    "__pycache__",
+    "htmlcov",
+    "migrations",
+    "vendor",
+    "static",
+    "reference",
+    ".mypy_cache",
+    ".pytest_cache",
 }
 
 AUTH_MIXIN = "LoginRequiredMixin"
@@ -37,15 +47,27 @@ BASE_MODEL = "ProjectBaseModel"
 
 # Base classes a model may legitimately inherit instead of ProjectBaseModel.
 ALLOWED_MODEL_BASES = {
-    BASE_MODEL, "EffectiveDatedModel", "SecurityBaseModel", "AbstractUser",
-    "AbstractBaseUser", "PermissionsMixin", "Group", "TextChoices",
-    "IntegerChoices", "Choices",
+    BASE_MODEL,
+    "EffectiveDatedModel",
+    "SecurityBaseModel",
+    "AbstractUser",
+    "AbstractBaseUser",
+    "PermissionsMixin",
+    "Group",
+    "TextChoices",
+    "IntegerChoices",
+    "Choices",
 }
 
 # Views that legitimately have no permission requirement.
 PUBLIC_VIEW_ALLOWLIST = {
-    "LoginView", "LogoutView", "PasswordResetView", "PasswordResetDoneView",
-    "PasswordResetConfirmView", "PasswordResetCompleteView", "HealthCheckView",
+    "LoginView",
+    "LogoutView",
+    "PasswordResetView",
+    "PasswordResetDoneView",
+    "PasswordResetConfirmView",
+    "PasswordResetCompleteView",
+    "HealthCheckView",
 }
 
 VIEW_SUFFIXES = ("View", "ViewSet")
@@ -54,10 +76,29 @@ LIST_VIEW_BASES = {"ListView", "MultipleObjectMixin", "BaseListView"}
 # Surnames on the current roster. Real personal data must never enter test files,
 # factories or fixtures - it travels with every clone of this repository, forever.
 ROSTER_SURNAMES = {
-    "oyebami", "olaniran", "kinosi", "ezeuko", "kareem", "ozoemena", "yaradua",
-    "salihu", "igboanua", "akpabot", "kaduna", "oladayo", "amedari", "adeboye",
-    "mukhtar", "aluma", "elijah", "okoli", "adamu", "olaseinde", "emerhirhi",
-    "taofeek", "haruna",
+    "oyebami",
+    "olaniran",
+    "kinosi",
+    "ezeuko",
+    "kareem",
+    "ozoemena",
+    "yaradua",
+    "salihu",
+    "igboanua",
+    "akpabot",
+    "kaduna",
+    "oladayo",
+    "amedari",
+    "adeboye",
+    "mukhtar",
+    "aluma",
+    "elijah",
+    "okoli",
+    "adamu",
+    "olaseinde",
+    "emerhirhi",
+    "taofeek",
+    "haruna",
 }
 
 
@@ -120,6 +161,21 @@ def classes_in(path: Path) -> list[ast.ClassDef]:
     return [n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)]
 
 
+def is_abstract(node: ast.ClassDef) -> bool:
+    """True if the class declares Meta.abstract = True."""
+    for stmt in node.body:
+        if isinstance(stmt, ast.ClassDef) and stmt.name == "Meta":
+            for meta_stmt in stmt.body:
+                if (
+                    isinstance(meta_stmt, ast.Assign)
+                    and any(isinstance(t, ast.Name) and t.id == "abstract" for t in meta_stmt.targets)
+                    and isinstance(meta_stmt.value, ast.Constant)
+                    and meta_stmt.value.value is True
+                ):
+                    return True
+    return False
+
+
 def is_model_module(path: Path) -> bool:
     return path.name == "models.py" or "models" in path.parts
 
@@ -149,14 +205,20 @@ def check_models_inherit_base(paths: list[str]) -> list[Finding]:
         if not is_model_module(path):
             continue
         for cls in classes_in(path):
+            if is_abstract(cls):
+                continue  # abstract bases legitimately inherit models.Model
             bases = base_names(cls)
             if "Model" in bases and not (bases & ALLOWED_MODEL_BASES):
-                findings.append(Finding(
-                    path, cls.lineno, "check_models_inherit_base",
-                    f"'{cls.name}' inherits models.Model directly. "
-                    f"Business models must inherit {BASE_MODEL} "
-                    f"(see DEVELOPMENT_GUIDELINES.md section 4).",
-                ))
+                findings.append(
+                    Finding(
+                        path,
+                        cls.lineno,
+                        "check_models_inherit_base",
+                        f"'{cls.name}' inherits models.Model directly. "
+                        f"Business models must inherit {BASE_MODEL} "
+                        f"(see DEVELOPMENT_GUIDELINES.md section 4).",
+                    )
+                )
     return findings
 
 
@@ -180,15 +242,23 @@ def check_field_conventions(paths: list[str]) -> list[Finding]:
                 kwargs = {kw.arg for kw in stmt.value.keywords if kw.arg}
                 name = stmt.targets[0].id if isinstance(stmt.targets[0], ast.Name) else "?"
                 if "verbose_name" not in kwargs:
-                    findings.append(Finding(
-                        path, stmt.lineno, "check_field_conventions",
-                        f"field '{name}' has no verbose_name.",
-                    ))
+                    findings.append(
+                        Finding(
+                            path,
+                            stmt.lineno,
+                            "check_field_conventions",
+                            f"field '{name}' has no verbose_name.",
+                        )
+                    )
                 if field_type in relational and "related_name" not in kwargs:
-                    findings.append(Finding(
-                        path, stmt.lineno, "check_field_conventions",
-                        f"relational field '{name}' has no related_name.",
-                    ))
+                    findings.append(
+                        Finding(
+                            path,
+                            stmt.lineno,
+                            "check_field_conventions",
+                            f"relational field '{name}' has no related_name.",
+                        )
+                    )
     return findings
 
 
@@ -205,30 +275,48 @@ def check_view_mixins(paths: list[str]) -> list[Finding]:
             if not bases:
                 continue
             assigned = {
-                t.id for stmt in cls.body if isinstance(stmt, ast.Assign)
-                for t in stmt.targets if isinstance(t, ast.Name)
+                t.id
+                for stmt in cls.body
+                if isinstance(stmt, ast.Assign)
+                for t in stmt.targets
+                if isinstance(t, ast.Name)
             }
             if AUTH_MIXIN not in bases:
-                findings.append(Finding(
-                    path, cls.lineno, "check_view_mixins",
-                    f"'{cls.name}' is missing {AUTH_MIXIN}.",
-                ))
+                findings.append(
+                    Finding(
+                        path,
+                        cls.lineno,
+                        "check_view_mixins",
+                        f"'{cls.name}' is missing {AUTH_MIXIN}.",
+                    )
+                )
             if PERM_MIXIN not in bases:
-                findings.append(Finding(
-                    path, cls.lineno, "check_view_mixins",
-                    f"'{cls.name}' is missing {PERM_MIXIN}.",
-                ))
+                findings.append(
+                    Finding(
+                        path,
+                        cls.lineno,
+                        "check_view_mixins",
+                        f"'{cls.name}' is missing {PERM_MIXIN}.",
+                    )
+                )
             elif "permission_required" not in assigned:
-                findings.append(Finding(
-                    path, cls.lineno, "check_view_mixins",
-                    f"'{cls.name}' has {PERM_MIXIN} but does not declare permission_required.",
-                ))
+                findings.append(
+                    Finding(
+                        path,
+                        cls.lineno,
+                        "check_view_mixins",
+                        f"'{cls.name}' has {PERM_MIXIN} but does not declare permission_required.",
+                    )
+                )
             if "raise_exception" not in assigned and PERM_MIXIN in bases:
-                findings.append(Finding(
-                    path, cls.lineno, "check_view_mixins",
-                    f"'{cls.name}' must set raise_exception = True so denial is 403, "
-                    f"not a redirect to login.",
-                ))
+                findings.append(
+                    Finding(
+                        path,
+                        cls.lineno,
+                        "check_view_mixins",
+                        f"'{cls.name}' must set raise_exception = True so denial is 403, " f"not a redirect to login.",
+                    )
+                )
     return findings
 
 
@@ -246,20 +334,27 @@ def check_list_view_queryset(paths: list[str]) -> list[Finding]:
                 None,
             )
             if method is None:
-                findings.append(Finding(
-                    path, cls.lineno, "check_list_view_queryset",
-                    f"list view '{cls.name}' does not define get_queryset(). It must, and it "
-                    f"must use select_related()/prefetch_related() for everything the "
-                    f"template touches.",
-                ))
+                findings.append(
+                    Finding(
+                        path,
+                        cls.lineno,
+                        "check_list_view_queryset",
+                        f"list view '{cls.name}' does not define get_queryset(). It must, and it "
+                        f"must use select_related()/prefetch_related() for everything the "
+                        f"template touches.",
+                    )
+                )
                 continue
             source = ast.dump(method)
             if "select_related" not in source and "prefetch_related" not in source:
-                findings.append(Finding(
-                    path, method.lineno, "check_list_view_queryset",
-                    f"'{cls.name}.get_queryset()' uses neither select_related() nor "
-                    f"prefetch_related().",
-                ))
+                findings.append(
+                    Finding(
+                        path,
+                        method.lineno,
+                        "check_list_view_queryset",
+                        f"'{cls.name}.get_queryset()' uses neither select_related() nor " f"prefetch_related().",
+                    )
+                )
     return findings
 
 
@@ -276,7 +371,9 @@ def check_security_tests_exist(paths: list[str]) -> list[Finding]:
         seen_apps.add(app)
 
         view_names = {
-            c.name for p in app.rglob("views*.py") if not _is_excluded(p)
+            c.name
+            for p in app.rglob("views*.py")
+            if not _is_excluded(p)
             for c in classes_in(p)
             if c.name.endswith(VIEW_SUFFIXES) and c.name not in PUBLIC_VIEW_ALLOWLIST
         }
@@ -285,19 +382,27 @@ def check_security_tests_exist(paths: list[str]) -> list[Finding]:
 
         sec = app / "tests" / "view_security_tests.py"
         if not sec.exists():
-            findings.append(Finding(
-                sec, 1, "check_security_tests_exist",
-                f"app '{app.name}' defines views but has no tests/view_security_tests.py "
-                f"(mandatory - DEVELOPMENT_GUIDELINES.md section 11).",
-            ))
+            findings.append(
+                Finding(
+                    sec,
+                    1,
+                    "check_security_tests_exist",
+                    f"app '{app.name}' defines views but has no tests/view_security_tests.py "
+                    f"(mandatory - DEVELOPMENT_GUIDELINES.md section 11).",
+                )
+            )
             continue
         body = sec.read_text(encoding="utf-8")
         for name in sorted(view_names - {n for n in view_names if n in body}):
-            findings.append(Finding(
-                sec, 1, "check_security_tests_exist",
-                f"view '{name}' has no security test. Every view needs one permitted "
-                f"role and at least one denied role.",
-            ))
+            findings.append(
+                Finding(
+                    sec,
+                    1,
+                    "check_security_tests_exist",
+                    f"view '{name}' has no security test. Every view needs one permitted "
+                    f"role and at least one denied role.",
+                )
+            )
     return findings
 
 
@@ -310,10 +415,14 @@ def check_no_raw_sql(paths: list[str]) -> list[Finding]:
             continue
         for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if pattern.search(line) and "noqa: raw-sql-approved" not in line:
-                findings.append(Finding(
-                    path, i, "check_no_raw_sql",
-                    "raw SQL is not permitted. Use the ORM, or ask the tech lead.",
-                ))
+                findings.append(
+                    Finding(
+                        path,
+                        i,
+                        "check_no_raw_sql",
+                        "raw SQL is not permitted. Use the ORM, or ask the tech lead.",
+                    )
+                )
     return findings
 
 
@@ -332,17 +441,25 @@ def check_settings_no_unsafe_defaults(paths: list[str]) -> list[Finding]:
                 reads_env_strictly = "environ[" in rhs
                 has_fallback = bool(re.search(r"getenv\s*\([^)]*,", rhs))
                 if (has_literal and not reads_env_strictly) or has_fallback:
-                    findings.append(Finding(
-                        path, i, "check_settings_no_unsafe_defaults",
-                        "SECRET_KEY must come from os.environ with no default. The app "
-                        "should refuse to start without it.",
-                    ))
+                    findings.append(
+                        Finding(
+                            path,
+                            i,
+                            "check_settings_no_unsafe_defaults",
+                            "SECRET_KEY must come from os.environ with no default. The app "
+                            "should refuse to start without it.",
+                        )
+                    )
             if stripped.startswith("DEBUG") and re.search(r"=\s*True", line):
                 if "local" not in path.name and "test" not in path.name:
-                    findings.append(Finding(
-                        path, i, "check_settings_no_unsafe_defaults",
-                        "DEBUG must not default to True outside local/test settings.",
-                    ))
+                    findings.append(
+                        Finding(
+                            path,
+                            i,
+                            "check_settings_no_unsafe_defaults",
+                            "DEBUG must not default to True outside local/test settings.",
+                        )
+                    )
     return findings
 
 
@@ -352,11 +469,15 @@ def check_no_unsafe_template_filter(paths: list[str]) -> list[Finding]:
     for path in collect(paths, ".html"):
         for i, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
             if re.search(r"\|\s*safe", line) and "safe-approved" not in line:
-                findings.append(Finding(
-                    path, i, "check_no_unsafe_template_filter",
-                    "|safe disables escaping. Remove it, or justify it with a "
-                    "'{# safe-approved: reason #}' comment on the same line.",
-                ))
+                findings.append(
+                    Finding(
+                        path,
+                        i,
+                        "check_no_unsafe_template_filter",
+                        "|safe disables escaping. Remove it, or justify it with a "
+                        "'{# safe-approved: reason #}' comment on the same line.",
+                    )
+                )
     return findings
 
 
@@ -367,11 +488,15 @@ def check_no_cdn_references(paths: list[str]) -> list[Finding]:
     for path in collect(paths, ".html"):
         for i, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
             if pattern.search(line):
-                findings.append(Finding(
-                    path, i, "check_no_cdn_references",
-                    "external asset reference. Vendor it into static/vendor/ and pin it "
-                    "(DEVELOPMENT_GUIDELINES.md section 8).",
-                ))
+                findings.append(
+                    Finding(
+                        path,
+                        i,
+                        "check_no_cdn_references",
+                        "external asset reference. Vendor it into static/vendor/ and pin it "
+                        "(DEVELOPMENT_GUIDELINES.md section 8).",
+                    )
+                )
     return findings
 
 
@@ -379,7 +504,8 @@ def check_no_real_person_data(paths: list[str]) -> list[Finding]:
     """No real staff data in tests, factories or fixtures."""
     findings = []
     candidates = [
-        p for p in collect(paths, ".py") + collect(paths, ".json")
+        p
+        for p in collect(paths, ".py") + collect(paths, ".json")
         if "test" in p.name or "factor" in p.name or "fixture" in p.parts
     ]
     for path in candidates:
@@ -390,29 +516,49 @@ def check_no_real_person_data(paths: list[str]) -> list[Finding]:
             lowered = line.lower()
             for surname in ROSTER_SURNAMES:
                 if surname in lowered:
-                    findings.append(Finding(
-                        path, i, "check_no_real_person_data",
-                        f"'{surname}' looks like real staff data. Use factory.Faker. "
-                        f"Real personal data in a test file travels with every clone.",
-                    ))
+                    findings.append(
+                        Finding(
+                            path,
+                            i,
+                            "check_no_real_person_data",
+                            f"'{surname}' looks like real staff data. Use factory.Faker. "
+                            f"Real personal data in a test file travels with every clone.",
+                        )
+                    )
                     break
     return findings
 
 
 def check_no_personal_data_in_logs(paths: list[str]) -> list[Finding]:
     """Log primary keys, never people."""
-    pattern = re.compile(r"log(ger)?\.(debug|info|warning|error|critical|exception)\s*\(\s*f[\"']")
+    log_methods = {"debug", "info", "warning", "error", "critical", "exception"}
     findings = []
     for path in collect(paths, ".py"):
         if path.name == "guardrails.py":
             continue
-        for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if pattern.search(line):
-                findings.append(Finding(
-                    path, i, "check_no_personal_data_in_logs",
-                    "f-string in a log call. Use lazy %s formatting and log ids, not "
-                    "people: logger.info('updated person id=%s', person.pk).",
-                ))
+        tree = parse(path)
+        if tree is None:
+            continue
+        # AST rather than regex: a regex also matches the examples in docstrings.
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+                continue
+            if node.func.attr not in log_methods:
+                continue
+            receiver = node.func.value
+            receiver_name = receiver.id if isinstance(receiver, ast.Name) else getattr(receiver, "attr", "")
+            if "log" not in receiver_name.lower():
+                continue
+            if node.args and isinstance(node.args[0], ast.JoinedStr):
+                findings.append(
+                    Finding(
+                        path,
+                        node.lineno,
+                        "check_no_personal_data_in_logs",
+                        "f-string in a log call. Use lazy %s formatting and log ids, not "
+                        "people: logger.info('updated person id=%s', person.pk).",
+                    )
+                )
     return findings
 
 
@@ -421,7 +567,11 @@ def check_dbmodel_changes_updated(paths: list[str]) -> list[Finding]:
     try:
         staged = subprocess.run(
             ["git", "diff", "--cached", "--name-only"],
-            cwd=ROOT, capture_output=True, text=True, timeout=10, check=False,
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
         ).stdout.split()
     except (OSError, subprocess.SubprocessError):
         return []
@@ -429,11 +579,15 @@ def check_dbmodel_changes_updated(paths: list[str]) -> list[Finding]:
         return []
     has_migration = any("/migrations/" in f and f.endswith(".py") for f in staged)
     if has_migration and "DBMODEL_CHANGES.md" not in staged:
-        return [Finding(
-            ROOT / "DBMODEL_CHANGES.md", 1, "check_dbmodel_changes_updated",
-            "this commit adds a migration but does not update DBMODEL_CHANGES.md "
-            "(DEVELOPMENT_GUIDELINES.md section 17).",
-        )]
+        return [
+            Finding(
+                ROOT / "DBMODEL_CHANGES.md",
+                1,
+                "check_dbmodel_changes_updated",
+                "this commit adds a migration but does not update DBMODEL_CHANGES.md "
+                "(DEVELOPMENT_GUIDELINES.md section 17).",
+            )
+        ]
     return []
 
 
