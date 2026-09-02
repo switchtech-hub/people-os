@@ -1,0 +1,19 @@
+[run]
+source = peopleos
+branch = True
+omit =
+    */migrations/*
+    */tests/*
+    */factories.py
+    */settings/*
+    conftest.py
+    manage.py
+
+[report]
+fail_under = 80
+show_missing = True
+skip_covered = False
+exclude_lines =
+    pragma: no cover
+    raise NotImplementedError
+    if TYPE_CHECKING:

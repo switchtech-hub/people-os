@@ -1,0 +1,1059 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Greenswitch People OS — Prototype v0.3</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink-green:#0C3B2E; --switch-on:#2FBF71; --paper:#F2F5F3; --card:#FFF;
+  --ink:#182220; --muted:#5C6B65; --line:#DDE5E1; --amber:#E8A13D; --red:#D9584B;
+  --sw:#0C3B2E; --gx:#B34A8F; --cisd:#1D7A8C; --radius:14px; font-size:15px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'IBM Plex Sans',sans-serif;background:var(--paper);color:var(--ink);min-height:100vh}
+.mono{font-family:'IBM Plex Mono',monospace}
+button{font-family:inherit;cursor:pointer}
+
+/* ===== Shell (flexbox for broad browser support) ===== */
+.shell{display:flex;align-items:flex-start;min-height:100vh;width:100%}
+.sidebar{width:236px;flex:0 0 236px;background:var(--ink-green);color:#E9F2EE;padding:22px 0;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;z-index:40}
+.logo{padding:0 22px 20px;border-bottom:1px solid rgba(255,255,255,.12)}
+.logo .word{font-family:'Archivo',sans-serif;font-weight:800;font-size:1.15rem;letter-spacing:-.02em;line-height:1.1}
+.logo .word span{color:var(--switch-on)}
+.logo .sub{font-family:'IBM Plex Mono',monospace;font-size:.62rem;letter-spacing:.14em;text-transform:uppercase;color:rgba(233,242,238,.55);margin-top:5px}
+.nav{flex:1;padding:14px 12px;overflow-y:auto}
+.nav-label{font-family:'IBM Plex Mono',monospace;font-size:.6rem;letter-spacing:.16em;text-transform:uppercase;color:rgba(233,242,238,.45);padding:12px 10px 6px}
+.nav button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:8px 10px;border-radius:8px;color:rgba(233,242,238,.82);background:none;border:none;font-size:.86rem;font-weight:500;transition:background .15s}
+.nav button:hover{background:rgba(255,255,255,.08)}
+.nav button.active{background:rgba(47,191,113,.18);color:#fff}
+.nav button .dot{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.3);flex:none}
+.nav button.active .dot{background:var(--switch-on)}
+.nav button .phase{margin-left:auto;font-family:'IBM Plex Mono',monospace;font-size:.58rem;letter-spacing:.08em;padding:2px 6px;border-radius:4px;background:rgba(255,255,255,.1);color:rgba(233,242,238,.6)}
+.sidebar .foot{padding:14px 22px;border-top:1px solid rgba(255,255,255,.12);font-family:'IBM Plex Mono',monospace;font-size:.62rem;color:rgba(233,242,238,.5);line-height:1.6}
+
+/* ===== Topbar ===== */
+.main{flex:1 1 auto;padding:0 0 60px;min-width:0;width:100%}
+.topbar{background:var(--card);border-bottom:1px solid var(--line);padding:14px 26px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;position:sticky;top:0;z-index:30}
+.hamburger{display:none;background:none;border:1.5px solid var(--line);border-radius:8px;padding:7px 10px;font-size:1rem;line-height:1}
+.topbar h1{font-family:'Archivo',sans-serif;font-weight:700;font-size:1.05rem;letter-spacing:-.01em}
+.topbar .tag{font-family:'IBM Plex Mono',monospace;font-size:.6rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);border:1px solid var(--line);padding:3px 8px;border-radius:5px}
+.entity-switches{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.eswitch{display:flex;align-items:center;gap:9px;border:1.5px solid var(--line);background:var(--card);padding:7px 12px;border-radius:999px;font-size:.8rem;font-weight:600;color:var(--muted);transition:all .18s}
+.eswitch .toggle{width:26px;height:15px;border-radius:999px;background:#CBD6D1;position:relative;flex:none;transition:background .18s}
+.eswitch .toggle::after{content:'';position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:#fff;transition:left .18s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.eswitch.on{color:var(--ink);border-color:var(--ec)}
+.eswitch.on .toggle{background:var(--ec)}
+.eswitch.on .toggle::after{left:13px}
+.eswitch:focus-visible,.nav button:focus-visible,.btn:focus-visible{outline:2px solid var(--switch-on);outline-offset:2px}
+
+.content{padding:24px 26px;max-width:1180px}
+
+/* ===== Shared ===== */
+.pilot{border-radius:var(--radius);padding:18px 22px;color:#fff;display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-bottom:20px;background:var(--ec,#0C3B2E);background-image:linear-gradient(100deg,var(--ec,#0C3B2E),var(--ecd,#07271E))}
+.pilot .ename{font-family:'Archivo',sans-serif;font-weight:800;font-size:1.4rem;letter-spacing:-.02em}
+.pilot .edesc{font-size:.83rem;opacity:.85;max-width:460px;line-height:1.5}
+.pilot .pright{margin-left:auto;text-align:right}
+.pilot .plabel{font-family:'IBM Plex Mono',monospace;font-size:.6rem;letter-spacing:.14em;text-transform:uppercase;opacity:.7}
+.pilot .pval{font-family:'Archivo',sans-serif;font-weight:700;font-size:1rem;margin-top:3px}
+.grid{display:grid;gap:14px}
+.g4{grid-template-columns:repeat(4,1fr)}
+.g3{grid-template-columns:repeat(3,1fr)}
+.g2{grid-template-columns:1.35fr 1fr}
+.g2e{grid-template-columns:1fr 1fr}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:17px 19px}
+.card h3{font-family:'IBM Plex Mono',monospace;font-size:.62rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:500;margin-bottom:12px}
+.stat .num{font-family:'Archivo',sans-serif;font-weight:800;font-size:1.9rem;letter-spacing:-.03em;line-height:1}
+.stat .cap{font-size:.76rem;color:var(--muted);margin-top:6px}
+.section-title{font-family:'Archivo',sans-serif;font-weight:700;font-size:1rem;letter-spacing:-.01em;margin:26px 0 13px;display:flex;align-items:center;gap:10px}
+.section-title .rule{flex:1;height:1px;background:var(--line)}
+.section-title .mono-tag{font-family:'IBM Plex Mono',monospace;font-size:.6rem;letter-spacing:.1em;color:var(--muted);font-weight:400}
+.btn{border:none;border-radius:8px;padding:8px 15px;font-size:.8rem;font-weight:600;transition:opacity .15s}
+.btn:hover{opacity:.88}
+.btn-primary{background:var(--ec,var(--ink-green));color:#fff}
+.btn-ghost{background:none;border:1.5px solid var(--line);color:var(--ink)}
+.btn-sm{padding:5px 10px;font-size:.72rem;border-radius:6px}
+.avatar{width:32px;height:32px;border-radius:50%;background:var(--ec,#0C3B2E);color:#fff;display:flex;align-items:center;justify-content:center;font-family:'Archivo',sans-serif;font-weight:700;font-size:.72rem;flex:none}
+.status-pill{font-family:'IBM Plex Mono',monospace;font-size:.6rem;letter-spacing:.06em;padding:3px 8px;border-radius:5px;font-weight:600;white-space:nowrap}
+.sp-done{background:#E2F6EB;color:#177A48}
+.sp-open{background:#FBF0DC;color:#A16A14}
+.sp-due{background:#FAE6E3;color:#A93C31}
+.sp-info{background:#E4EDF6;color:#2C5C8F}
+.cadre-chip{font-family:'IBM Plex Mono',monospace;font-size:.64rem;font-weight:600;padding:3px 8px;border-radius:5px;background:var(--ink-green);color:#fff;white-space:nowrap}
+.cadre-chip.suggested{background:#E4EDF6;color:#2C5C8F}
+table{width:100%;border-collapse:collapse;font-size:.8rem}
+th{font-family:'IBM Plex Mono',monospace;font-size:.6rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:500;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr.clickable{cursor:pointer}
+tr.clickable:hover td{background:#F6FAF8}
+.progress{height:7px;border-radius:99px;background:var(--line);overflow:hidden}
+.progress div{height:100%;background:var(--ec,#0C3B2E);border-radius:99px;transition:width .4s ease}
+.empty{padding:30px;text-align:center;color:var(--muted);font-size:.82rem;line-height:1.6}
+.toast{position:fixed;bottom:22px;right:22px;background:var(--ink-green);color:#fff;padding:12px 18px;border-radius:10px;font-size:.82rem;font-weight:500;box-shadow:0 8px 24px rgba(0,0,0,.25);opacity:0;transform:translateY(10px);transition:all .25s;z-index:99;pointer-events:none;max-width:340px}
+.toast.show{opacity:1;transform:translateY(0)}
+.flag-note{display:flex;gap:9px;align-items:flex-start;font-size:.76rem;line-height:1.5;padding:8px 0;border-bottom:1px solid var(--line)}
+.flag-note:last-child{border-bottom:none}
+.flag-note .fi{flex:none;margin-top:1px}
+
+/* Modal */
+.overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(12,34,26,.45);display:none;align-items:center;justify-content:center;z-index:80;padding:16px}
+.overlay.open{display:flex}
+.modal{background:var(--card);border-radius:16px;max-width:540px;width:100%;max-height:88vh;overflow-y:auto;padding:24px}
+.modal h2{font-family:'Archivo',sans-serif;font-weight:700;font-size:1.05rem;margin-bottom:16px}
+.field{margin-bottom:13px}
+.field label{display:block;font-family:'IBM Plex Mono',monospace;font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
+.field input,.field select,.field textarea{width:100%;border:1.5px solid var(--line);border-radius:8px;padding:9px 11px;font-family:'IBM Plex Sans',sans-serif;font-size:.84rem;background:#FBFDFC}
+.field input:focus,.field select:focus,.field textarea:focus{outline:2px solid var(--switch-on);outline-offset:-1px}
+.modal .actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+
+/* Reviews */
+.review-row{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}
+.review-row:last-child{border-bottom:none}
+.review-row .who{flex:1;min-width:0}
+.review-row .who b{font-size:.84rem;font-weight:600;display:block}
+.review-row .who small{font-size:.7rem;color:var(--muted)}
+.scorebar{width:100px;height:6px;border-radius:99px;background:var(--line);overflow:hidden;flex:none}
+.scorebar div{height:100%;background:var(--switch-on);border-radius:99px}
+.score{font-family:'IBM Plex Mono',monospace;font-size:.78rem;font-weight:600;width:34px;text-align:right}
+.slider-row{margin-bottom:16px}
+.slider-row .srow{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px}
+.slider-row .sname{font-size:.82rem;font-weight:600}
+.slider-row .sweight{font-family:'IBM Plex Mono',monospace;font-size:.66rem;color:var(--muted)}
+.slider-row input[type=range]{width:100%;accent-color:var(--ec,#0C3B2E)}
+.bigscore{font-family:'Archivo',sans-serif;font-weight:800;font-size:2.6rem;letter-spacing:-.03em;line-height:1}
+.weights{display:flex;height:14px;border-radius:99px;overflow:hidden;margin:10px 0 14px}
+.weights div{height:100%}
+.wlegend{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-size:.76rem;color:var(--muted)}
+.wlegend span{display:flex;align-items:center;gap:7px}
+.wlegend i{width:9px;height:9px;border-radius:2px;flex:none}
+
+/* Cadre ladder */
+.ladder{display:grid;gap:10px}
+.rung{display:grid;grid-template-columns:64px 1fr;gap:14px;border:1px solid var(--line);border-radius:10px;padding:13px 15px;background:var(--card);align-items:start}
+.rung .clvl{font-family:'Archivo',sans-serif;font-weight:800;font-size:1.3rem;color:var(--ink-green)}
+.rung .cband{font-size:.86rem;font-weight:600}
+.rung .cmeta{font-size:.74rem;color:var(--muted);line-height:1.55;margin-top:3px}
+.rung .cmeta b{color:var(--ink);font-weight:600}
+.rung .ccount{font-family:'IBM Plex Mono',monospace;font-size:.64rem;color:var(--muted);margin-top:6px}
+
+/* Modules / integrations / pipeline (unchanged) */
+.mods{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.mod{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:var(--card);display:flex;align-items:flex-start;gap:11px;text-align:left;transition:border-color .15s}
+.mod:hover{border-color:var(--switch-on)}
+.mod .mtoggle{width:30px;height:17px;border-radius:99px;background:#CBD6D1;position:relative;flex:none;margin-top:2px;transition:background .18s}
+.mod .mtoggle::after{content:'';position:absolute;top:2.5px;left:2.5px;width:12px;height:12px;border-radius:50%;background:#fff;transition:left .18s}
+.mod.live .mtoggle{background:var(--switch-on)}
+.mod.live .mtoggle::after{left:15.5px}
+.mod b{font-size:.82rem;font-weight:600;display:block}
+.mod small{font-size:.7rem;color:var(--muted);line-height:1.45;display:block;margin-top:2px}
+.mod .mphase{font-family:'IBM Plex Mono',monospace;font-size:.58rem;letter-spacing:.08em;color:var(--muted);margin-top:5px;display:block}
+.integ{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.integ:last-child{border-bottom:none}
+.integ .ic{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-family:'Archivo',sans-serif;font-weight:800;font-size:.8rem;color:#fff;flex:none}
+.integ .it{flex:1}
+.integ .it b{font-size:.84rem;font-weight:600;display:block}
+.integ .it small{font-size:.7rem;color:var(--muted)}
+.conn{font-family:'IBM Plex Mono',monospace;font-size:.62rem;font-weight:600;display:flex;align-items:center;gap:6px}
+.conn i{width:7px;height:7px;border-radius:50%;flex:none}
+.conn.ok{color:#177A48}.conn.ok i{background:#2FBF71}
+.conn.pend{color:#A16A14}.conn.pend i{background:var(--amber)}
+.pipeline{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.stage{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px}
+.stage h4{font-family:'IBM Plex Mono',monospace;font-size:.6rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:10px;display:flex;justify-content:space-between}
+.cand{border:1px solid var(--line);border-radius:8px;padding:9px 11px;margin-bottom:8px;font-size:.78rem;background:#FBFDFC}
+.cand b{display:block;font-weight:600}
+.cand small{color:var(--muted);font-size:.68rem}
+.cand .btn-sm{margin-top:7px}
+.matrix{overflow-x:auto}
+.matrix table{min-width:560px}
+.skill-dot{width:14px;height:14px;border-radius:4px;display:inline-block}
+.sk0{background:var(--line)} .sk1{background:#BBE3CD} .sk2{background:#6FCF97} .sk3{background:var(--ink-green)}
+.enps-scale{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.enps-scale button{width:36px;height:36px;border-radius:8px;border:1.5px solid var(--line);background:var(--card);font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:.8rem;transition:all .12s}
+.enps-scale button:hover{border-color:var(--switch-on)}
+.enps-scale button.sel{background:var(--ink-green);color:#fff;border-color:var(--ink-green)}
+.okr{border-left:3px solid var(--ec,#0C3B2E);padding:10px 14px;margin-bottom:12px;background:var(--card);border-radius:0 10px 10px 0;border-top:1px solid var(--line);border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.okr .olvl{font-family:'IBM Plex Mono',monospace;font-size:.58rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.okr b{font-size:.86rem;display:block;margin:3px 0 7px}
+.okr.child{margin-left:26px}
+.okr.gchild{margin-left:52px}
+
+footer{padding:24px 26px;font-family:'IBM Plex Mono',monospace;font-size:.64rem;color:var(--muted);border-top:1px solid var(--line);margin-top:32px;line-height:1.7;max-width:1180px}
+
+@media(max-width:1020px){
+  .g4,.pipeline{grid-template-columns:repeat(2,1fr)}
+  .g3,.g2,.g2e,.mods{grid-template-columns:1fr}
+}
+@media(max-width:840px){
+  .sidebar{position:fixed;left:0;top:0;height:100vh;width:250px;flex:none;transform:translateX(-100%);transition:transform .22s ease;box-shadow:4px 0 24px rgba(0,0,0,.2)}
+  .sidebar.open{transform:translateX(0)}
+  .hamburger{display:block}
+  .content{padding:18px 14px}
+  .topbar{padding:12px 14px}
+  .entity-switches{margin-left:0;width:100%}
+  .g4,.pipeline{grid-template-columns:1fr}
+  .pilot .pright{margin-left:0;text-align:left}
+  .rung{grid-template-columns:48px 1fr}
+  .scrim{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.35);z-index:35;display:none}
+  .scrim.on{display:block}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <aside class="sidebar" id="sidebar">
+    <div class="logo">
+      <div class="word">Greenswitch<br><span>People OS</span></div>
+      <div class="sub">Internal Build · v0.3 · Live Roster</div>
+    </div>
+    <nav class="nav" id="nav">
+      <div class="nav-label">Core</div>
+      <button data-page="dashboard" class="active"><span class="dot"></span>Dashboard</button>
+      <button data-page="records"><span class="dot"></span>Employee Records</button>
+      <button data-page="cadre"><span class="dot"></span>Cadre Framework</button>
+      <button data-page="leave"><span class="dot"></span>Leave &amp; Attendance</button>
+      <div class="nav-label">Performance</div>
+      <button data-page="reviews"><span class="dot"></span>360° Reviews</button>
+      <button data-page="okrs"><span class="dot"></span>OKRs &amp; Goals</button>
+      <div class="nav-label">Growth</div>
+      <button data-page="training"><span class="dot"></span>Training &amp; L&amp;D</button>
+      <button data-page="skills"><span class="dot"></span>Skills Matrix</button>
+      <button data-page="recruit"><span class="dot"></span>Recruitment <span class="phase">P2</span></button>
+      <div class="nav-label">Operations</div>
+      <button data-page="payroll"><span class="dot"></span>Payroll <span class="phase">P3</span></button>
+      <button data-page="assets"><span class="dot"></span>Assets &amp; Expenses <span class="phase">P2</span></button>
+      <button data-page="surveys"><span class="dot"></span>Engagement Surveys <span class="phase">P2</span></button>
+      <button data-page="vault"><span class="dot"></span>Document Vault</button>
+      <button data-page="analytics"><span class="dot"></span>People Analytics</button>
+    </nav>
+    <div class="foot">Na-aka Hub · Gudu District<br>FCT Abuja · Built by Switch Technologies</div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+
+  <div class="main">
+    <div class="topbar">
+      <button class="hamburger" id="hamburger" aria-label="Open menu">☰</button>
+      <h1 id="pageTitle">Dashboard</h1>
+      <span class="tag">Live Roster · 25 Staff + 1 Pending</span>
+      <div class="entity-switches" role="tablist" aria-label="Entity workspace">
+        <button class="eswitch on" data-entity="cisd" style="--ec:var(--cisd)"><span class="toggle"></span>CISD</button>
+        <button class="eswitch" data-entity="gx" style="--ec:var(--gx)"><span class="toggle"></span>GX Media House</button>
+        <button class="eswitch" data-entity="sw" style="--ec:var(--sw)"><span class="toggle"></span>Switch</button>
+      </div>
+    </div>
+    <div class="content" id="content"></div>
+    <footer>
+      GREENSWITCH PEOPLE OS · DRAFT PROTOTYPE v0.3 · BUILT BY SWITCH TECHNOLOGIES<br>
+      Roster loaded from GX_CISD_Switch Entity Allocation &amp; Cadre Draft (Jul 2026). Duplicate record and blank rows excluded.
+      Cadre placements marked SUGGESTED are provisional pending FJ + HR assessment. Review scores, leave and survey figures remain placeholders.
+    </footer>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<div class="overlay" id="overlay"><div class="modal" id="modal"></div></div>
+
+<script>
+/* =================== CADRE FRAMEWORK (from workbook) =================== */
+const CADRE = {
+  C1:{band:"Intern / Assistant",meaning:"Entry support role; works from instructions",rights:"Low autonomy; task execution",evidence:"Attendance, basic competence, learning discipline"},
+  C2:{band:"Associate / Officer",meaning:"Owns defined tasks or workstreams",rights:"Can execute routine deliverables with supervision",evidence:"Reliable delivery, documentation quality, responsiveness"},
+  C3:{band:"Senior Associate / Senior Officer",meaning:"Handles complex workstreams and supports others",rights:"Can solve standard problems independently",evidence:"Technical quality, problem-solving, stakeholder handling"},
+  C4:{band:"Specialist / Manager",meaning:"Manages a function, project component, or small team",rights:"Can plan work, supervise delivery, and manage risks",evidence:"Team coordination, delivery assurance, budget/time control"},
+  C5:{band:"Senior Manager / Lead",meaning:"Leads a core function or major portfolio",rights:"Can set priorities and manage cross-functional delivery",evidence:"Portfolio results, people management, systems building"},
+  C6:{band:"Head / Principal",meaning:"Owns a department or strategic business function",rights:"Can allocate resources and advise executive leadership",evidence:"Strategic contribution, institutionalisation, revenue/funding value"},
+  C7:{band:"Director",meaning:"Entity-level leadership and external accountability",rights:"Can commit entity resources within delegated authority",evidence:"Business results, governance maturity, senior stakeholder trust"},
+  C8:{band:"Executive Director / Managing Director",meaning:"Institutional vision, governance, enterprise sustainability",rights:"Ultimate decision accountability for entity",evidence:"Growth, sustainability, institutional credibility"}
+};
+
+/* =================== REAL ROSTER (from workbook, cleaned) =================== */
+/* cadre = suggested provisional placement pending FJ/HR assessment */
+const DATA = {
+  cisd: {
+    name:"CISD", color:"var(--cisd)", color2:"#144F5C",
+    desc:"Centre for Inclusive Social Development — research, data and advocacy. Allocation rule: all remaining departments map to CISD.",
+    cycle:"Q3 2026 · Cycle 1", window:"Jul 07 – Jul 18",
+    staff:[
+      {init:"FJ",name:"Idowu Folahan Johnson",role:"Executive Director",dept:"Operations",sup:"Valkamiya Ahmadu Haruna (Board Chair)",type:"Full-time",since:"Jan 2023",mode:"Onsite",qual:"Master's (MSc/MBA/MA)",cadre:"C8"},
+      {init:"JO",name:"Job Omotayo Olaniran",role:"Research and Data Lead",dept:"Research & Data",sup:"Folahan Johnson",type:"Full-time",since:"Mar 2025",mode:"Remote",qual:"Bachelor's",cadre:"C5"},
+      {init:"VK",name:"Victory Oluwadamilola Kinosi",role:"Finance and Admin Officer",dept:"Finance & Admin",sup:"Chinonso Aluma",type:"Full-time",since:"Jan 2025",mode:"Hybrid",qual:"Bachelor's",cadre:"C2"},
+      {init:"TE",name:"Tobechukwu Daniel Ezeuko",role:"Policy and Data Analyst",dept:"Research & Data",sup:"Job Olaniran",type:"Full-time",since:"Feb 2025",mode:"Hybrid",qual:"Bachelor's",cadre:"C2"},
+      {init:"RK",name:"Rasaq Adewale Kareem",role:"Research and Data Analyst",dept:"Research & Data",sup:"Job Olaniran",type:"Full-time",since:"Sep 2025",mode:"Remote",qual:"Other (specify)",cadre:"C2"},
+      {init:"BO",name:"Blessing Obianujunwa Ozoemena",role:"Research and Data Analyst",dept:"Research & Data",sup:"Job Olaniran",type:"Full-time",since:"Apr 2026",mode:"Hybrid",qual:"Bachelor's",cadre:"C2"},
+      {init:"FY",name:"Fabaryu Phibi Yaradua",role:"HR and Admin Associate",dept:"Human Resources",sup:"Folahan Johnson",type:"Full-time",since:"Apr 2026",mode:"Hybrid",qual:"MSc + BSc",cadre:"C2"},
+      {init:"IS",name:"Idoko Victor Salihu",role:"Marketer / Business Development Officer",dept:"Business Development",sup:"Folahan Johnson",type:"Full-time",since:"May 2026",mode:"Remote",qual:"Bachelor's",cadre:"C2"},
+      {init:"JI",name:"Joseph Chukwuemeka Igboanua",role:"Research and Data Analyst",dept:"Research & Data",sup:"Job Olaniran",type:"Intern",since:"Jun 2025",mode:"Hybrid",qual:"WAEC/SSCE",cadre:"C1"},
+      {init:"JA",name:"Juliana Ojoshogun Ali",role:"Data and Research Analyst",dept:"Research & Data",sup:"Job Olaniran",type:"Intern",since:"Jan 2025",mode:"Remote",qual:"Bachelor's",cadre:"C1",flag:"Duplicate record in source file merged into one entry — confirm single record"},
+      {init:"BA",name:"Bright Utibe Akpabot",role:"Research Analyst",dept:"Research & Data",sup:"Job Olaniran",type:"Intern",since:"May 2025",mode:"Remote",qual:"WAEC/SSCE",cadre:"C1"}
+    ],
+    tracks:[
+      {name:"ADP Mastery Track — T. Ezeuko",meta:"Module 7 of 10",pct:70},
+      {name:"ADP Mastery Track — R. Kareem",meta:"Module 6 of 10",pct:60},
+      {name:"Applied Data Lab — Research & Data team",meta:"Sprint 3 of 4",pct:75},
+      {name:"Intern Foundation Track (Igboanua, Ali, Akpabot)",meta:"Week 5",pct:45}
+    ],
+    leaveRows:[
+      {who:"Tobechukwu Daniel Ezeuko",type:"Annual",dates:"Jul 13 – Jul 17",status:"done"},
+      {who:"Victory Oluwadamilola Kinosi",type:"Study",dates:"Aug 04 – Aug 06",status:"open"}
+    ],
+    skills:["Policy research","Data analysis","Advocacy comms","Grant reporting","Index design"],
+    candidates:{
+      "Applied":[{n:"Candidate A",r:"Junior Analyst"}],
+      "Screening":[{n:"Candidate B",r:"M&E Officer"}],
+      "Interview":[{n:"Candidate C",r:"Junior Analyst"}],
+      "Offer":[]
+    },
+    okrs:[
+      {lvl:"Entity Objective",text:"Position CISD as an independent data intelligence bureau",pct:40,cls:""},
+      {lvl:"Team KR — Research & Data (J. Olaniran)",text:"Publish Switch Barometer monthly (SCI score) from Q4",pct:35,cls:"child"},
+      {lvl:"Individual — T. Ezeuko",text:"Own HDBI v2 subnational dashboard updates",pct:55,cls:"gchild"},
+      {lvl:"Team KR — Finance (V. Kinosi)",text:"Complete HBS compliance milestones for Q3",pct:70,cls:"child"}
+    ],
+    vault:[
+      {doc:"HBS Grant Agreement",exp:"Active to Mar 2027",status:"done"},
+      {doc:"Board Charter (Signed)",exp:"—",status:"done"},
+      {doc:"SCUML Certificate",exp:"Expires Nov 2026",status:"open"}
+    ]
+  },
+  gx: {
+    name:"GX Media House", color:"var(--gx)", color2:"#7C3161",
+    desc:"Full-service creative agency. Allocation rule: all Communications roles map to GX.",
+    cycle:"Q3 2026 · Cycle 1", window:"Jul 21 – Aug 01",
+    staff:[
+      {init:"GK",name:"George Nanzing Kaduna",role:"Communications Lead",dept:"Comms",sup:"Folahan Johnson",type:"Full-time",since:"Jan 2025",mode:"Hybrid",qual:"Bachelor's",cadre:"C5"},
+      {init:"JD",name:"Jonathan Oladayo",role:"Social Media Manager",dept:"Comms",sup:"George Kaduna",type:"Full-time",since:"Jan 2026",mode:"Hybrid",qual:"Bachelor's",cadre:"C3"},
+      {init:"GA",name:"GodsFavour Simpa Amedari",role:"Communications Consultant",dept:"Comms",sup:"George Kaduna",type:"Part-time",since:"May 2025",mode:"Hybrid",qual:"Bachelor's",cadre:"C3"},
+      {init:"AA",name:"Adedoyin Ademide Adedoyin",role:"Graphics Designer",dept:"Comms",sup:"George Kaduna",type:"Full-time",since:"Aug 2004 ⚠",mode:"Hybrid",qual:"Bachelor's",cadre:"C2",flag:"Hire date reads Aug 2004 in source file — likely data entry error, confirm"},
+      {init:"TA",name:"Tolulope Isreal Adeboye",role:"Multimedia Associate",dept:"Comms",sup:"George Kaduna",type:"Full-time",since:"Apr 2025",mode:"Hybrid",qual:"Bachelor's",cadre:"C2"},
+      {init:"SM",name:"Sadiya Mukhtar",role:"Communications Associate",dept:"Comms",sup:"George Kaduna",type:"NYSC",since:"Mar 2025",mode:"Hybrid",qual:"Bachelor's",cadre:"C1"}
+    ],
+    tracks:[
+      {name:"Brand Systems Workshop",meta:"3 of 4 sessions",pct:75},
+      {name:"Motion & Video Craft Lab",meta:"1 of 6 sessions",pct:17},
+      {name:"Deadpan Files Production Sprint",meta:"Skits 8 of 16",pct:50}
+    ],
+    leaveRows:[
+      {who:"Sadiya Mukhtar",type:"Annual",dates:"Aug 03 – Aug 07",status:"open"},
+      {who:"Tolulope Isreal Adeboye",type:"Compassionate",dates:"Jul 08 – Jul 10",status:"done"}
+    ],
+    skills:["Brand design","Motion/video","Copywriting","Social strategy","Campaign analytics"],
+    candidates:{
+      "Applied":[{n:"Candidate D",r:"Motion Designer"},{n:"Candidate E",r:"Comms Associate"}],
+      "Screening":[{n:"Candidate F",r:"Motion Designer"}],
+      "Interview":[],
+      "Offer":[{n:"Candidate G",r:"Video Editor"}]
+    },
+    okrs:[
+      {lvl:"Entity Objective",text:"Grow retained client base to 10 accounts by Q4",pct:60,cls:""},
+      {lvl:"Team KR — Comms (G. Kaduna)",text:"Ship 40-day Instagram Reel programme for Switch Advisory",pct:45,cls:"child"},
+      {lvl:"Individual — J. Oladayo",text:"Hit 25% engagement lift across pilot accounts",pct:30,cls:"gchild"},
+      {lvl:"Team KR",text:"Deliver Deadpan Files pilot batch (8 of 16 skits)",pct:50,cls:"child"}
+    ],
+    vault:[
+      {doc:"Retainer Pool Master Agreement",exp:"Renews monthly",status:"open"},
+      {doc:"Equipment Insurance",exp:"Expires Sep 2026",status:"open"},
+      {doc:"Music Licensing Pack",exp:"Expires Dec 2026",status:"done"}
+    ]
+  },
+  sw: {
+    name:"Switch", color:"var(--sw)", color2:"#07271E",
+    desc:"Programs, Projects and Technology. Allocation rule: all Programs/Projects/Technology roles map to Switch. (Future split between Switch Advisory and Switch Technologies pending FJ decision.)",
+    cycle:"Q3 2026 · Cycle 1", window:"Jul 14 – Jul 25",
+    staff:[
+      {init:"FO",name:"Funso Festus Oyebami",role:"Chief Technology Officer",dept:"Tech",sup:"Folahan Johnson",type:"Full-time",since:"Aug 2025",mode:"Remote",qual:"Master's (MSc/MBA/MA)",cadre:"C7"},
+      {init:"CA",name:"Chinonso Elizabeth Aluma",role:"Head of Operations",dept:"Operations · Programs",sup:"Team Lead",type:"Full-time",since:"Jul 2025",mode:"On-site",qual:"MSc + BSc",cadre:"C6",flag:"Mixed department label (Operations + Programs) — confirm single-home or split-service"},
+      {init:"HE",name:"Hope Anthony Elijah",role:"Research & Technology Analyst",dept:"Research & Data · Tech",sup:"Funso Oyebami",type:"Full-time",since:"Jul 2026",mode:"Hybrid",qual:"Bachelor's",cadre:"C3",flag:"Mixed department label (Research & Data + Tech) — provisionally homed to Switch"},
+      {init:"EJ",name:"Ebunoluwa Abisola Johnson",role:"Programs Officer",dept:"Programs",sup:"Chinonso Aluma",type:"Full-time",since:"Mar 2024",mode:"Remote",qual:"Bachelor's",cadre:"C2"},
+      {init:"CO",name:"Chisom Judith Okoli",role:"Program Officer",dept:"Programs",sup:"Chinonso Aluma",type:"Full-time",since:"Aug 2025",mode:"Hybrid",qual:"Master's (MSc/MBA/MA)",cadre:"C2"},
+      {init:"SA",name:"Shamsu Adamu",role:"Business Development Officer",dept:"Programs · Business Dev",sup:"Idoko Salihu",type:"Full-time",since:"Oct 2024",mode:"Remote",qual:"Bachelor's",cadre:"C2",flag:"Mixed department label (Programs + BD) — confirm single-home or split-service"},
+      {init:"BE",name:"Biyi Emmanuel Olaseinde",role:"Frontend Developer",dept:"Tech",sup:"Funso Oyebami",type:"Full-time",since:"Feb 2026",mode:"Remote",qual:"Bachelor's",cadre:"C2"},
+      {init:"PE",name:"Praise Oghenefejiro Emerhirhi",role:"Programs Officer",dept:"Programs",sup:"Chinonso Aluma",type:"NYSC",since:"May 2025",mode:"On-site",qual:"Bachelor's",cadre:"C1"}
+    ],
+    tracks:[
+      {name:"People OS Build Sprint (Tech team)",meta:"Sprint 2 of 6",pct:33},
+      {name:"CPSD: Public Finance Fundamentals",meta:"Cohort 1 · Week 3",pct:38},
+      {name:"Programme Management Skills Lab",meta:"2 of 5 sessions",pct:40}
+    ],
+    leaveRows:[
+      {who:"Ebunoluwa Abisola Johnson",type:"Annual",dates:"Jul 20 – Jul 31",status:"open"},
+      {who:"Chisom Judith Okoli",type:"Sick",dates:"Jul 02 – Jul 03",status:"done"}
+    ],
+    skills:["Programme mgmt","Software dev","Fiscal analysis","Stakeholder mgmt","Product design"],
+    candidates:{
+      "Applied":[{n:"Candidate H",r:"Backend Developer"}],
+      "Screening":[{n:"Candidate I",r:"Programs Associate"}],
+      "Interview":[{n:"Candidate J",r:"Backend Developer"}],
+      "Offer":[]
+    },
+    okrs:[
+      {lvl:"Entity Objective",text:"Ship People OS Phase 1 and win 3 new advisory mandates in H2",pct:35,cls:""},
+      {lvl:"Team KR — Tech (F. Oyebami)",text:"Deliver People OS Phase 1 modules to pilot",pct:33,cls:"child"},
+      {lvl:"Individual — H. Elijah",text:"Build state mapping tool v2 for AGROW BD",pct:40,cls:"gchild"},
+      {lvl:"Team KR — Programs (C. Aluma)",text:"Stand up AGROW proposals for 4 additional states",pct:50,cls:"child"}
+    ],
+    vault:[
+      {doc:"Hope Elijah — Employment Contract",exp:"—",status:"done"},
+      {doc:"Professional Indemnity Certificate",exp:"Expires Oct 2026",status:"open"},
+      {doc:"CAC Annual Returns 2025",exp:"Filed",status:"done"}
+    ]
+  }
+};
+
+/* Pending allocation — requires FJ decision */
+let PENDING = [
+  {init:"AT",name:"Adebayo Toyosi Taofeek",role:"Graphics Designer & UI/UX Designer",dept:"Comms · Tech",sup:"George Kaduna & Funso Oyebami",type:"Full-time",since:"Jun 2025",mode:"Remote",qual:"Bachelor's",cadre:"C2",flag:"Mixed Comms + Tech role crossing entity rules — requires FJ decision"}
+];
+
+/* Reviews built from real staff (scores are placeholders) */
+const REVIEWS = {
+  cisd:[
+    {init:"TE",name:"Tobechukwu Daniel Ezeuko",role:"ADP mastery track + manager 360",score:85,status:"done"},
+    {init:"RK",name:"Rasaq Adewale Kareem",role:"ADP mastery track + manager 360",score:81,status:"done"},
+    {init:"JO",name:"Job Omotayo Olaniran",role:"Lead review — FJ + peer + team upward",score:0,status:"open"},
+    {init:"VK",name:"Victory Oluwadamilola Kinosi",role:"Manager + finance SOP compliance",score:77,status:"done"},
+    {init:"BO",name:"Blessing Obianujunwa Ozoemena",role:"Probation review — 90 days",score:0,status:"open"}
+  ],
+  gx:[
+    {init:"GK",name:"George Nanzing Kaduna",role:"Lead review — FJ + team upward feedback",score:88,status:"done"},
+    {init:"JD",name:"Jonathan Oladayo",role:"Manager + 2 peers + campaign outcomes",score:79,status:"done"},
+    {init:"AA",name:"Adedoyin Ademide Adedoyin",role:"Manager + internal client (Advisory)",score:0,status:"open"},
+    {init:"SM",name:"Sadiya Mukhtar",role:"NYSC mid-service review",score:0,status:"due"}
+  ],
+  sw:[
+    {init:"FO",name:"Funso Festus Oyebami",role:"CTO review — FJ + team upward feedback",score:90,status:"done"},
+    {init:"CA",name:"Chinonso Elizabeth Aluma",role:"Head review — cross-entity internal clients",score:84,status:"done"},
+    {init:"HE",name:"Hope Anthony Elijah",role:"Onboarding — first review due Oct 2026",score:0,status:"open"},
+    {init:"EJ",name:"Ebunoluwa Abisola Johnson",role:"Manager + 2 peers + Asana feed",score:78,status:"done"}
+  ]
+};
+
+let entity = "cisd";
+let page = "dashboard";
+const $ = id => document.getElementById(id);
+const E = () => DATA[entity];
+const pill = s => s==="done" ? "<span class='status-pill sp-done'>APPROVED</span>"
+  : s==="open" ? "<span class='status-pill sp-open'>PENDING</span>"
+  : "<span class='status-pill sp-due'>OVERDUE</span>";
+const revPill = s => s==="done" ? "<span class='status-pill sp-done'>COMPLETE</span>"
+  : s==="open" ? "<span class='status-pill sp-open'>IN PROGRESS</span>"
+  : "<span class='status-pill sp-due'>OVERDUE</span>";
+const cadreChip = (c,sugg=true)=>`<span class="cadre-chip ${sugg?"suggested":""}" title="${CADRE[c].band}${sugg?" · suggested, pending assessment":""}">${c}${sugg?" ?":""}</span>`;
+
+function toast(msg){
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(()=>t.classList.remove("show"), 3000);
+}
+function openModal(html){ $("modal").innerHTML = html; $("overlay").classList.add("open"); }
+function closeModal(){ $("overlay").classList.remove("open"); }
+$("overlay").addEventListener("click", e=>{ if(e.target===$("overlay")) closeModal(); });
+
+function banner(){
+  const d = E();
+  return `<div class="pilot" style="--ec:${d.color};--ecd:${d.color2}">
+    <div><div class="ename">${d.name}</div><div class="edesc">${d.desc}</div></div>
+    <div class="pright">
+      <div class="plabel">Pilot Cycle</div><div class="pval">${d.cycle}</div>
+      <div class="plabel" style="margin-top:8px">Headcount</div><div class="pval">${d.staff.length} staff</div>
+    </div></div>`;
+}
+
+/* =================== PAGES =================== */
+const PAGES = {
+
+dashboard: {
+  title:"Dashboard",
+  render(){
+    const d = E();
+    const openLeave = d.leaveRows.filter(r=>r.status==="open").length;
+    const revs = REVIEWS[entity];
+    const done = revs.filter(r=>r.status==="done").length;
+    const flags = d.staff.filter(s=>s.flag);
+    return banner() + `
+    <div class="grid g4">
+      <div class="card stat"><h3>Headcount</h3><div class="num">${d.staff.length}</div><div class="cap">${d.staff.filter(s=>s.type==="Full-time").length} full-time · ${d.staff.filter(s=>s.type!=="Full-time").length} intern/NYSC/PT</div></div>
+      <div class="card stat"><h3>Reviews Complete</h3><div class="num">${done} / ${revs.length}</div><div class="cap">this cycle (placeholder scores)</div></div>
+      <div class="card stat"><h3>Allocation Flags</h3><div class="num">${flags.length + (entity==="gx"||entity==="sw"?1:0)}</div><div class="cap">incl. group-level pending: Adebayo T.</div></div>
+      <div class="card stat"><h3>Leave Requests Open</h3><div class="num">${openLeave}</div><div class="cap">${openLeave?"awaiting approval":"all clear"}</div></div>
+    </div>
+
+    ${PENDING.length? `
+    <div class="section-title">Pending Allocation — FJ Decision Required <span class="rule"></span></div>
+    <div class="card" style="border-color:var(--amber)">
+      ${PENDING.map(p=>`
+      <div class="review-row" style="--ec:var(--amber)">
+        <span class="avatar" style="background:var(--amber)">${p.init}</span>
+        <span class="who"><b>${p.name}</b><small>${p.role} · reports to ${p.sup}</small></span>
+        <button class="btn btn-sm btn-primary" style="--ec:var(--gx)" data-assign="gx">→ GX</button>
+        <button class="btn btn-sm btn-primary" style="--ec:var(--sw)" data-assign="sw">→ Switch</button>
+        <button class="btn btn-sm btn-ghost" data-assign="split">Split-service</button>
+      </div>`).join("")}
+      <p style="font-size:.72rem;color:var(--muted);margin-top:8px">Source file rule conflict: Comms maps to GX, Tech maps to Switch. Tap a button to simulate the allocation decision.</p>
+    </div>`:""}
+
+    ${flags.length? `
+    <div class="section-title">Data Flags — ${d.name} <span class="mono-tag">FROM SOURCE WORKBOOK</span><span class="rule"></span></div>
+    <div class="card">${flags.map(s=>`<div class="flag-note"><span class="fi">⚠️</span><span><b>${s.name}</b> — ${s.flag}</span></div>`).join("")}</div>`:""}
+
+    <div class="section-title">Performance — 360° Snapshot <span class="mono-tag">WEIGHTED MODEL</span><span class="rule"></span></div>
+    <div class="grid g2">
+      <div class="card"><h3>Active Review Queue</h3>${reviewRows(d)}</div>
+      <div class="card"><h3>360° Scoring Weights</h3>
+        <div class="weights">
+          <div style="width:40%;background:var(--ink-green)"></div>
+          <div style="width:25%;background:var(--switch-on)"></div>
+          <div style="width:20%;background:var(--amber)"></div>
+          <div style="width:15%;background:#9DB5AC"></div>
+        </div>
+        <div class="wlegend">
+          <span><i style="background:var(--ink-green)"></i>Manager — 40%</span>
+          <span><i style="background:var(--switch-on)"></i>Peer — 25%</span>
+          <span><i style="background:var(--amber)"></i>Output (Asana) — 20%</span>
+          <span><i style="background:#9DB5AC"></i>Self — 15%</span>
+        </div>
+        <button class="btn btn-primary" style="--ec:${d.color};margin-top:16px" data-goto="reviews">Open review workspace</button>
+      </div>
+    </div>
+
+    <div class="section-title">Cadre Distribution — ${d.name} <span class="mono-tag">SUGGESTED · PENDING ASSESSMENT</span><span class="rule"></span></div>
+    <div class="card">${cadreDistribution(d)}
+      <button class="btn btn-ghost" style="margin-top:12px" data-goto="cadre">View full C1–C8 framework</button>
+    </div>`;
+  }
+},
+
+records: {
+  title:"Employee Records",
+  render(){
+    const d = E();
+    return banner() + `
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px">
+        <h3 style="margin:0">Staff Register — ${d.name} (live from allocation workbook)</h3>
+        <button class="btn btn-primary" style="--ec:${d.color}" data-action="addStaff">+ Add employee</button>
+      </div>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th></th><th>Name</th><th>Role</th><th>Dept</th><th>Reports to</th><th>Type</th><th>Mode</th><th>Since</th><th>Cadre</th><th></th></tr></thead>
+        <tbody>${d.staff.map((s,i)=>`
+          <tr class="clickable" data-staff="${i}">
+            <td><span class="avatar" style="--ec:${d.color}">${s.init}</span></td>
+            <td><b>${s.name}</b>${s.flag?" ⚠️":""}</td>
+            <td>${s.role}</td><td style="font-size:.72rem">${s.dept}</td><td style="font-size:.72rem">${s.sup}</td>
+            <td><span class="status-pill ${s.type==="Full-time"?"sp-done":s.type==="Intern"||s.type==="NYSC"?"sp-info":"sp-open"}">${s.type.toUpperCase()}</span></td>
+            <td class="mono" style="font-size:.68rem">${s.mode}</td>
+            <td class="mono" style="font-size:.68rem">${s.since}</td>
+            <td>${cadreChip(s.cadre)}</td>
+            <td><button class="btn btn-ghost btn-sm" data-staff="${i}">Open file</button></td>
+          </tr>`).join("")}</tbody>
+      </table></div>
+      <p style="font-size:.72rem;color:var(--muted);margin-top:10px">Cadre chips marked with ? are suggested placements from the C1–C8 framework, pending your Real-World Assessment and the HR Analytical Assessment columns in the workbook.</p>
+    </div>`;
+  },
+  bind(root){
+    root.querySelectorAll("[data-staff]").forEach(el=>el.addEventListener("click",e=>{
+      e.stopPropagation();
+      const s = E().staff[el.dataset.staff];
+      const c = CADRE[s.cadre];
+      openModal(`<h2>${s.name} ${cadreChip(s.cadre)}</h2>
+        ${s.flag?`<div class="flag-note" style="border:1px solid var(--amber);border-radius:8px;padding:9px 11px;margin-bottom:12px"><span class="fi">⚠️</span><span>${s.flag}</span></div>`:""}
+        <div class="grid g2e">
+          <div class="field"><label>Role</label><input value="${s.role}" readonly></div>
+          <div class="field"><label>Department</label><input value="${s.dept}" readonly></div>
+          <div class="field"><label>Reports to</label><input value="${s.sup}" readonly></div>
+          <div class="field"><label>Engagement</label><input value="${s.type} · ${s.mode}" readonly></div>
+          <div class="field"><label>Date of hire</label><input value="${s.since}" readonly></div>
+          <div class="field"><label>Qualification</label><input value="${s.qual}" readonly></div>
+        </div>
+        <div class="field"><label>Suggested cadre — ${s.cadre}: ${c.band}</label>
+          <div style="font-size:.78rem;line-height:1.6;border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;background:#FBFDFC">
+          <b>Meaning:</b> ${c.meaning}<br><b>Decision rights:</b> ${c.rights}<br><b>Promotion evidence:</b> ${c.evidence}</div></div>
+        <div class="actions">
+          <button class="btn btn-ghost" onclick="closeModal()">Close</button>
+          <button class="btn btn-primary" style="--ec:${E().color}" onclick="closeModal();toast('Cadre confirmation recorded — feeds FJ Real-World Assessment column (simulated)')">Confirm cadre</button>
+        </div>`);
+    }));
+    const add = root.querySelector("[data-action=addStaff]");
+    if(add) add.addEventListener("click",()=>openModal(`<h2>Add employee — ${E().name}</h2>
+      <div class="field"><label>Full name</label><input id="nfName" placeholder="e.g. Ada Obi"></div>
+      <div class="grid g2e">
+        <div class="field"><label>Role</label><input id="nfRole" placeholder="e.g. Analyst"></div>
+        <div class="field"><label>Department</label><input id="nfDept" placeholder="e.g. Research & Data"></div>
+        <div class="field"><label>Engagement type</label><select id="nfType"><option>Full-time</option><option>Part-time</option><option>Intern</option><option>NYSC</option><option>Retainer</option></select></div>
+        <div class="field"><label>Suggested cadre</label><select id="nfCadre">${Object.keys(CADRE).map(k=>`<option>${k}</option>`).join("")}</select></div>
+      </div>
+      <div class="actions"><button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" style="--ec:${E().color}" data-action="saveStaff">Save employee</button></div>`));
+  }
+},
+
+cadre: {
+  title:"Cadre Framework",
+  render(){
+    const all = [...DATA.cisd.staff,...DATA.gx.staff,...DATA.sw.staff,...PENDING];
+    return `
+    <div class="pilot" style="--ec:var(--ink-green);--ecd:#07271E">
+      <div><div class="ename">C1 – C8 Cadre Framework</div>
+      <div class="edesc">Group-wide grading ladder from the allocation workbook. Every staff member carries a suggested cadre pending FJ Real-World Assessment and HR Analytical Assessment.</div></div>
+      <div class="pright"><div class="plabel">Staff Mapped</div><div class="pval">${all.length} of 26</div></div>
+    </div>
+    <div class="ladder">
+      ${Object.entries(CADRE).reverse().map(([k,c])=>{
+        const holders = all.filter(s=>s.cadre===k);
+        return `<div class="rung">
+          <span class="clvl">${k}</span>
+          <span><span class="cband">${c.band}</span>
+          <div class="cmeta"><b>Meaning:</b> ${c.meaning} · <b>Decision rights:</b> ${c.rights}<br><b>Promotion evidence:</b> ${c.evidence}</div>
+          <div class="ccount">${holders.length? holders.length+" STAFF · "+holders.map(h=>h.name.split(" ").slice(-1)[0]).join(", ") : "NO CURRENT HOLDERS"}</div></span>
+        </div>`;
+      }).join("")}
+    </div>`;
+  }
+},
+
+leave: {
+  title:"Leave & Attendance",
+  render(){
+    const d = E();
+    return banner() + `
+    <div class="grid g2">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px">
+          <h3 style="margin:0">Leave Requests</h3>
+          <button class="btn btn-primary" style="--ec:${d.color}" data-action="newLeave">+ New request</button>
+        </div>
+        <table><thead><tr><th>Staff</th><th>Type</th><th>Dates</th><th>Status</th><th></th></tr></thead>
+        <tbody>${leaveRowsHTML(d)}</tbody></table>
+      </div>
+      <div class="card">
+        <h3>Attendance — This Week (Na-aka Hub)</h3>
+        <p style="font-size:.76rem;color:var(--muted);line-height:1.55;margin-bottom:10px">
+          Work arrangements in ${d.name}: ${d.staff.filter(s=>s.mode.toLowerCase().includes("on")).length} onsite ·
+          ${d.staff.filter(s=>s.mode==="Hybrid").length} hybrid · ${d.staff.filter(s=>s.mode==="Remote").length} remote
+          (from allocation workbook).</p>
+        <button class="btn btn-ghost" onclick="toast('Clock-in recorded · 09:41 WAT (simulated)')">Simulate clock-in</button>
+        <p style="font-size:.74rem;color:var(--muted);margin-top:12px;line-height:1.5">Nigerian public holiday calendar auto-applied. NYSC and intern calendars follow their service schedules.</p>
+      </div>
+    </div>`;
+  },
+  bind(root){
+    bindLeaveActions(root);
+    const nl = root.querySelector("[data-action=newLeave]");
+    if(nl) nl.addEventListener("click",()=>openModal(`<h2>New leave request — ${E().name}</h2>
+      <div class="field"><label>Staff member</label><select id="lvWho">${E().staff.map(s=>`<option>${s.name}</option>`).join("")}</select></div>
+      <div class="grid g2e">
+        <div class="field"><label>Type</label><select id="lvType"><option>Annual</option><option>Sick</option><option>Compassionate</option><option>Study</option><option>Maternity/Paternity</option></select></div>
+        <div class="field"><label>Dates</label><input id="lvDates" placeholder="e.g. Aug 10 – Aug 14"></div>
+      </div>
+      <div class="actions"><button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" style="--ec:${E().color}" data-action="saveLeave">Submit request</button></div>`));
+  }
+},
+
+reviews: {
+  title:"360° Reviews",
+  render(){
+    const d = E();
+    return banner() + `
+    <div class="grid g2">
+      <div class="card"><h3>Review Queue — ${d.cycle} (placeholder scores)</h3>${reviewRows(d,true)}</div>
+      <div class="card">
+        <h3>Live Weighted Score Calculator</h3>
+        <p style="font-size:.76rem;color:var(--muted);margin-bottom:14px;line-height:1.5">Drag the sliders to see how the weighted 360° model composes a final score.</p>
+        ${slider("Manager assessment","40%",80,"w40")}
+        ${slider("Peer / internal client","25%",75,"w25")}
+        ${slider("Output score (Asana feed)","20%",85,"w20")}
+        ${slider("Self-assessment","15%",70,"w15")}
+        <div style="display:flex;align-items:baseline;gap:12px;margin-top:16px">
+          <span class="bigscore" id="calcScore">78</span>
+          <span class="mono" style="font-size:.7rem;color:var(--muted)">WEIGHTED FINAL / 100</span>
+        </div>
+        <button class="btn btn-primary" style="--ec:${d.color};margin-top:14px" onclick="toast('Review submitted for calibration (simulated)')">Submit review</button>
+      </div>
+    </div>`;
+  },
+  bind(root){
+    const calc = ()=>{
+      const v = id=>+root.querySelector("#"+id).value;
+      root.querySelector("#calcScore").textContent = Math.round(v("w40")*.4 + v("w25")*.25 + v("w20")*.2 + v("w15")*.15);
+    };
+    ["w40","w25","w20","w15"].forEach(id=>root.querySelector("#"+id).addEventListener("input",calc));
+    calc();
+    root.querySelectorAll("[data-review]").forEach(b=>b.addEventListener("click",()=>toast("Review form opened for "+b.dataset.review+" (simulated)")));
+  }
+},
+
+okrs: {
+  title:"OKRs & Goals",
+  render(){
+    const d = E();
+    return banner() + `
+    <div class="card" style="margin-bottom:14px;--ec:${d.color}">
+      <h3>Goal Cascade — Group → Entity → Individual</h3>
+      <div class="okr" style="--ec:var(--ink-green)"><span class="olvl">Greenswitch Group Objective</span>
+        <b>Sustain the cross-subsidy model: commercial revenue funds CISD's nonprofit mission</b>
+        <div class="progress"><div style="width:52%;background:var(--ink-green)"></div></div></div>
+      ${d.okrs.map(o=>`<div class="okr ${o.cls}" style="--ec:${d.color}">
+        <span class="olvl">${o.lvl}</span><b>${o.text}</b>
+        <div class="progress"><div style="width:${o.pct}%"></div></div></div>`).join("")}
+      <button class="btn btn-primary" style="--ec:${d.color};margin-top:6px" onclick="toast('OKR editor opens here (Phase 2 build)')">+ Add key result</button>
+    </div>`;
+  }
+},
+
+training: {
+  title:"Training & L&D",
+  render(){
+    const d = E();
+    return banner() + `
+    <div class="grid g2">
+      <div class="card" style="--ec:${d.color}">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px">
+          <h3 style="margin:0">Active Tracks</h3>
+          <button class="btn btn-primary" style="--ec:${d.color}" onclick="toast('Course catalogue opens — includes CPSD library')">Browse catalogue</button>
+        </div>
+        <div>${d.tracks.map((t,i)=>`
+          <div style="padding:10px 0;border-bottom:1px solid var(--line)">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;gap:10px;flex-wrap:wrap">
+              <span style="font-size:.84rem;font-weight:600">${t.name}</span>
+              <span class="mono" style="font-size:.68rem;color:var(--muted)" id="tm${i}">${t.meta}</span>
+            </div>
+            <div class="progress"><div id="tp${i}" style="width:${t.pct}%"></div></div>
+            <button class="btn btn-ghost btn-sm" style="margin-top:8px" data-track="${i}">Mark module complete</button>
+          </div>`).join("")}</div>
+      </div>
+      <div class="card">
+        <h3>Cadre-Linked Development</h3>
+        <p style="font-size:.8rem;line-height:1.6;color:var(--muted)">Training tracks map to the <b style="color:var(--ink)">promotion evidence</b> column of the C1–C8 framework — completing a track builds the file for the next cadre review. The interns (C1) run a shared Foundation Track; C2 officers build toward the C3 evidence bar.</p>
+        <div class="integ" style="margin-top:10px"><div class="ic" style="background:var(--ink-green)">C</div><div class="it"><b>CPSD Course Library</b><small>Public finance, governance, data</small></div><span class="conn ok"><i></i>LINKED</span></div>
+        <div class="integ"><div class="ic" style="background:#1A73E8">G</div><div class="it"><b>Google Calendar</b><small>Session scheduling</small></div><span class="conn ok"><i></i>CONNECTED</span></div>
+        <div class="integ"><div class="ic" style="background:#475569">🎓</div><div class="it"><b>Certificates</b><small>Auto-issued to Document Vault</small></div><span class="conn pend"><i></i>PHASE 2</span></div>
+      </div>
+    </div>`;
+  },
+  bind(root){
+    root.querySelectorAll("[data-track]").forEach(b=>b.addEventListener("click",()=>{
+      const i = +b.dataset.track, t = E().tracks[i];
+      t.pct = Math.min(100, t.pct+10);
+      root.querySelector("#tp"+i).style.width = t.pct+"%";
+      if(t.pct===100) root.querySelector("#tm"+i).textContent = "Complete";
+      toast(t.pct===100 ? "Track complete — certificate issued 🎉" : "Module marked complete · +10%");
+    }));
+  }
+},
+
+skills: {
+  title:"Skills Matrix",
+  render(){
+    const d = E();
+    const lvl = ()=>Math.floor(Math.random()*4);
+    return banner() + `
+    <div class="card matrix">
+      <h3>Capability Grid — ${d.name} <span style="text-transform:none;letter-spacing:0">(tap a cell to cycle proficiency · placeholder levels)</span></h3>
+      <table><thead><tr><th>Staff</th><th>Cadre</th>${d.skills.map(s=>`<th>${s}</th>`).join("")}</tr></thead>
+      <tbody>${d.staff.map(st=>`<tr><td><b>${st.name}</b></td><td>${cadreChip(st.cadre)}</td>
+        ${d.skills.map(()=>`<td><button class="skill-dot sk${lvl()}" style="border:none;cursor:pointer" data-skill aria-label="proficiency"></button></td>`).join("")}</tr>`).join("")}</tbody></table>
+      <div style="display:flex;gap:16px;margin-top:14px;font-size:.72rem;color:var(--muted);flex-wrap:wrap">
+        <span><span class="skill-dot sk0"></span> None</span><span><span class="skill-dot sk1"></span> Basic</span>
+        <span><span class="skill-dot sk2"></span> Proficient</span><span><span class="skill-dot sk3"></span> Expert</span>
+      </div>
+    </div>`;
+  },
+  bind(root){
+    root.querySelectorAll("[data-skill]").forEach(c=>c.addEventListener("click",()=>{
+      const cur = +[...c.classList].find(x=>x.startsWith("sk")).slice(2);
+      c.classList.remove("sk"+cur); c.classList.add("sk"+((cur+1)%4));
+    }));
+  }
+},
+
+recruit: {
+  title:"Recruitment",
+  render(){
+    const d = E();
+    return banner() + `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+      <span class="mono" style="font-size:.7rem;color:var(--muted)">PHASE 2 MODULE · PIPELINE PREVIEW</span>
+      <button class="btn btn-primary" style="--ec:${d.color}" onclick="toast('Job posting composer opens (Phase 2)')">+ Post a role</button>
+    </div>
+    <div class="pipeline">${Object.entries(d.candidates).map(([stage,list])=>`
+      <div class="stage"><h4>${stage}<span class="mono">${list.length}</span></h4>
+        ${list.length? list.map(c=>`<div class="cand"><b>${c.n}</b><small>${c.r}</small>
+          <button class="btn btn-ghost btn-sm" data-adv="${c.n}">Advance →</button></div>`).join("")
+        : `<div class="empty" style="padding:16px">No candidates</div>`}
+      </div>`).join("")}
+    </div>`;
+  },
+  bind(root){
+    root.querySelectorAll("[data-adv]").forEach(b=>b.addEventListener("click",()=>{
+      const d = E(), n = b.dataset.adv, stages = Object.keys(d.candidates);
+      for(let i=0;i<stages.length;i++){
+        const idx = d.candidates[stages[i]].findIndex(c=>c.n===n);
+        if(idx>-1){
+          const c = d.candidates[stages[i]].splice(idx,1)[0];
+          if(i<stages.length-1){ d.candidates[stages[i+1]].push(c); toast(`${n} moved to ${stages[i+1]}`); }
+          else toast(`${n} — offer letter generated to Drive (simulated)`);
+          break;
+        }
+      }
+      renderPage();
+    }));
+  }
+},
+
+payroll: {
+  title:"Payroll",
+  render(){
+    const d = E();
+    return banner() + `
+    <div class="grid g2">
+      <div class="card">
+        <h3>Payroll — Phase 3 (Provider API model)</h3>
+        <p style="font-size:.82rem;line-height:1.65;color:var(--muted)">
+          Payroll runs through a Nigerian provider API — People OS owns employee data (${d.staff.length} staff in ${d.name},
+          incl. ${d.staff.filter(s=>s.type==="NYSC").length} NYSC and ${d.staff.filter(s=>s.type==="Intern").length} interns
+          on stipend schedules); the provider owns statutory computation for <b style="color:var(--ink)">PAYE, pension, NHF, NSITF</b>.</p>
+        <table style="margin-top:12px"><thead><tr><th>Run</th><th>Entity</th><th>Status</th></tr></thead><tbody>
+          <tr><td class="mono" style="font-size:.72rem">JUL 2026</td><td>${d.name}</td><td><span class="status-pill sp-info">SCHEDULED · 25 JUL</span></td></tr>
+          <tr><td class="mono" style="font-size:.72rem">JUN 2026</td><td>${d.name}</td><td><span class="status-pill sp-done">PAID</span></td></tr>
+        </tbody></table>
+        <button class="btn btn-primary" style="--ec:${d.color};margin-top:14px" onclick="toast('Payroll preview generated — pending Phase 3 provider connection')">Preview July run</button>
+      </div>
+      <div class="card">
+        <h3>Statutory Checklist (per entity)</h3>
+        ${["PAYE remittance","Pension (PFA) schedule","NHF deduction","NSITF contribution","ITF (where applicable)","NYSC allowance schedule"].map(x=>`
+        <div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:.82rem">
+          <input type="checkbox" style="accent-color:var(--switch-on);width:16px;height:16px" onchange="toast('Checklist updated (simulated)')"> ${x}</div>`).join("")}
+      </div>
+    </div>`;
+  }
+},
+
+assets: {
+  title:"Assets & Expenses",
+  render(){
+    const d = E();
+    return banner() + `
+    <div class="grid g2e">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px">
+          <h3 style="margin:0">Asset Register</h3>
+          <button class="btn btn-primary" style="--ec:${d.color}" onclick="toast('Asset assignment form opens (Phase 2)')">+ Assign asset</button>
+        </div>
+        <table><thead><tr><th>Asset</th><th>Holder</th><th>Status</th></tr></thead><tbody>
+          <tr><td>Laptop — per gadget policy</td><td>${d.staff[0].name}</td><td><span class="status-pill sp-done">ISSUED</span></td></tr>
+          <tr><td>Laptop — per gadget policy</td><td>${d.staff[1].name}</td><td><span class="status-pill sp-done">ISSUED</span></td></tr>
+          <tr><td>Shared field kit</td><td>Pool</td><td><span class="status-pill sp-open">CHECK-OUT</span></td></tr>
+        </tbody></table>
+        <p style="font-size:.72rem;color:var(--muted);margin-top:10px">Linked to the Greenswitch laptop/gadget policy — condition checks on issue and return. Remote staff (${d.staff.filter(s=>s.mode==="Remote").length} in ${d.name}) flagged for courier logistics.</p>
+      </div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px">
+          <h3 style="margin:0">Expense Claims</h3>
+          <button class="btn btn-primary" style="--ec:${d.color}" onclick="toast('Expense claim submitted for approval (simulated)')">+ New claim</button>
+        </div>
+        <table><thead><tr><th>Claim</th><th>Amount</th><th>Status</th></tr></thead><tbody>
+          <tr><td>Field travel — state mission</td><td class="mono">₦86,500</td><td><span class="status-pill sp-open">PENDING</span></td></tr>
+          <tr><td>Data &amp; airtime (June)</td><td class="mono">₦24,000</td><td><span class="status-pill sp-done">REIMBURSED</span></td></tr>
+        </tbody></table>
+      </div>
+    </div>`;
+  }
+},
+
+surveys: {
+  title:"Engagement Surveys",
+  render(){
+    const d = E();
+    return banner() + `
+    <div class="grid g2e">
+      <div class="card">
+        <h3>Pulse Survey — July</h3>
+        <p style="font-size:.84rem;font-weight:600;margin-bottom:4px">How likely are you to recommend ${d.name} as a place to work?</p>
+        <p style="font-size:.72rem;color:var(--muted)">0 = not at all · 10 = extremely likely — responses are anonymous per entity</p>
+        <div class="enps-scale" id="enps">${Array.from({length:11},(_,i)=>`<button data-enps="${i}">${i}</button>`).join("")}</div>
+        <button class="btn btn-primary" style="--ec:${d.color}" onclick="toast('Anonymous response recorded (simulated)')">Submit response</button>
+      </div>
+      <div class="card">
+        <h3>eNPS Trend — ${d.name} (placeholder)</h3>
+        <div style="display:flex;align-items:baseline;gap:12px">
+          <span class="bigscore">+${entity==="gx"?31:entity==="cisd"?44:38}</span>
+          <span class="mono" style="font-size:.7rem;color:var(--muted)">eNPS · Q2 2026</span>
+        </div>
+        <p style="font-size:.72rem;color:var(--muted);margin-top:12px;line-height:1.55">With ${d.staff.length} staff, results display only when ≥5 responses are in, to protect anonymity in small teams.</p>
+      </div>
+    </div>`;
+  },
+  bind(root){
+    root.querySelectorAll("[data-enps]").forEach(b=>b.addEventListener("click",()=>{
+      root.querySelectorAll("[data-enps]").forEach(x=>x.classList.remove("sel"));
+      b.classList.add("sel");
+    }));
+  }
+},
+
+vault: {
+  title:"Document Vault",
+  render(){
+    const d = E();
+    return banner() + `
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px">
+        <h3 style="margin:0">Documents — ${d.name}</h3>
+        <button class="btn btn-primary" style="--ec:${d.color}" onclick="toast('Upload dialog opens — files stored to Drive with vault index')">+ Upload document</button>
+      </div>
+      <table><thead><tr><th>Document</th><th>Expiry / status</th><th></th><th></th></tr></thead><tbody>
+        ${d.vault.map(v=>`<tr><td><b>${v.doc}</b></td>
+          <td class="mono" style="font-size:.72rem">${v.exp}</td>
+          <td>${v.status==="done"?"<span class='status-pill sp-done'>VALID</span>":"<span class='status-pill sp-open'>EXPIRY ALERT SET</span>"}</td>
+          <td><button class="btn btn-ghost btn-sm" onclick="toast('Opening from Google Drive (simulated)')">Open</button></td></tr>`).join("")}
+      </tbody></table>
+      <p style="font-size:.72rem;color:var(--muted);margin-top:12px">Expiry alerts email the record owner via Gmail 60 / 30 / 7 days before lapse. Staff contracts and NYSC/intern letters file here per employee.</p>
+    </div>`;
+  }
+},
+
+analytics: {
+  title:"People Analytics",
+  render(){
+    const d = E();
+    const bars = entity==="cisd" ? [79,80,88,52,82] : entity==="gx" ? [84,67,54,48,73] : [88,75,37,35,76];
+    const labels = ["Retention","Review completion","Training uptake","Goal progress","Engagement"];
+    const cadreCount = {};
+    [...DATA.cisd.staff,...DATA.gx.staff,...DATA.sw.staff].forEach(s=>cadreCount[s.cadre]=(cadreCount[s.cadre]||0)+1);
+    return banner() + `
+    <div class="grid g2">
+      <div class="card" style="--ec:${d.color}">
+        <h3>Entity Health Indicators — feeds Switch Barometer (placeholder)</h3>
+        ${labels.map((l,i)=>`<div style="display:flex;align-items:center;gap:12px;margin-bottom:11px">
+          <span style="font-size:.78rem;width:150px;flex:none">${l}</span>
+          <div class="progress" style="flex:1"><div style="width:${bars[i]}%"></div></div>
+          <span class="mono" style="font-size:.72rem;width:32px;text-align:right">${bars[i]}</span></div>`).join("")}
+        <button class="btn btn-primary" style="--ec:${d.color};margin-top:8px" onclick="toast('People data pushed to Switch Barometer feed (Phase 3, simulated)')">Export to Barometer</button>
+      </div>
+      <div class="card">
+        <h3>Cross-Entity — Live Roster</h3>
+        <table><thead><tr><th>Metric</th><th>CISD</th><th>GX</th><th>Switch</th></tr></thead><tbody>
+          <tr><td>Headcount</td><td class="mono">${DATA.cisd.staff.length}</td><td class="mono">${DATA.gx.staff.length}</td><td class="mono">${DATA.sw.staff.length}</td></tr>
+          <tr><td>Full-time</td><td class="mono">${DATA.cisd.staff.filter(s=>s.type==="Full-time").length}</td><td class="mono">${DATA.gx.staff.filter(s=>s.type==="Full-time").length}</td><td class="mono">${DATA.sw.staff.filter(s=>s.type==="Full-time").length}</td></tr>
+          <tr><td>Intern / NYSC</td><td class="mono">${DATA.cisd.staff.filter(s=>["Intern","NYSC"].includes(s.type)).length}</td><td class="mono">${DATA.gx.staff.filter(s=>["Intern","NYSC"].includes(s.type)).length}</td><td class="mono">${DATA.sw.staff.filter(s=>["Intern","NYSC"].includes(s.type)).length}</td></tr>
+          <tr><td>Remote</td><td class="mono">${DATA.cisd.staff.filter(s=>s.mode==="Remote").length}</td><td class="mono">${DATA.gx.staff.filter(s=>s.mode==="Remote").length}</td><td class="mono">${DATA.sw.staff.filter(s=>s.mode==="Remote").length}</td></tr>
+          <tr><td>Open flags</td><td class="mono">${DATA.cisd.staff.filter(s=>s.flag).length}</td><td class="mono">${DATA.gx.staff.filter(s=>s.flag).length}</td><td class="mono">${DATA.sw.staff.filter(s=>s.flag).length}</td></tr>
+        </tbody></table>
+        <p style="font-size:.72rem;color:var(--muted);margin-top:10px;line-height:1.55">Cadre spread group-wide: ${Object.entries(cadreCount).sort().map(([k,v])=>`${k}×${v}`).join(" · ")} — pyramid is C2-heavy with a thin C3–C4 middle: a succession-planning signal.</p>
+        <p style="font-size:.72rem;color:var(--muted);margin-top:8px">Group-level view restricted to the Office of Folahan Johnson role. Entity leads see their entity only.</p>
+      </div>
+    </div>`;
+  }
+}
+};
+
+/* =================== HELPERS =================== */
+function reviewRows(d, actionable){
+  return REVIEWS[entity].map(r=>{
+    const bar = r.score
+      ? `<span class="scorebar"><div style="width:${r.score}%"></div></span><span class="score">${r.score}</span>`
+      : `<span class="scorebar"><div style="width:0%"></div></span><span class="score">—</span>`;
+    const act = actionable ? `<button class="btn btn-ghost btn-sm" data-review="${r.name}">Open</button>` : revPill(r.status);
+    return `<div class="review-row" style="--ec:${d.color}">
+      <span class="avatar">${r.init}</span>
+      <span class="who"><b>${r.name}</b><small>${r.role}</small></span>${bar}${act}</div>`;
+  }).join("");
+}
+function cadreDistribution(d){
+  const counts = {};
+  d.staff.forEach(s=>counts[s.cadre]=(counts[s.cadre]||0)+1);
+  const max = Math.max(...Object.values(counts));
+  return Object.keys(CADRE).map(k=>counts[k]?`
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:9px">
+      <span class="mono" style="font-size:.72rem;font-weight:600;width:30px">${k}</span>
+      <span style="font-size:.74rem;color:var(--muted);width:190px;flex:none">${CADRE[k].band}</span>
+      <div class="progress" style="flex:1;--ec:${d.color}"><div style="width:${counts[k]/max*100}%"></div></div>
+      <span class="mono" style="font-size:.72rem;width:20px;text-align:right">${counts[k]}</span>
+    </div>`:"").join("");
+}
+function slider(name,w,val,id){
+  return `<div class="slider-row"><div class="srow"><span class="sname">${name}</span><span class="sweight">WEIGHT ${w}</span></div>
+  <input type="range" min="0" max="100" value="${val}" id="${id}" style="--ec:${E().color}"></div>`;
+}
+function leaveRowsHTML(d){
+  return d.leaveRows.map((r,i)=>`<tr>
+    <td>${r.who}</td><td>${r.type}</td><td class="mono" style="font-size:.72rem">${r.dates}</td>
+    <td>${pill(r.status)}</td>
+    <td>${r.status==="open"?`<button class="btn btn-ghost btn-sm" data-approve="${i}">Approve</button>`:""}</td></tr>`).join("");
+}
+function bindLeaveActions(root){
+  root.querySelectorAll("[data-approve]").forEach(b=>b.addEventListener("click",()=>{
+    E().leaveRows[b.dataset.approve].status = "done";
+    toast("Leave approved — Gmail notice sent (simulated)");
+    renderPage();
+  }));
+}
+
+/* Delegated modal save handlers */
+document.addEventListener("click", e=>{
+  if(e.target.dataset.action==="saveStaff"){
+    const name = $("nfName").value.trim();
+    if(!name){ toast("Enter a name to save"); return; }
+    const init = name.split(" ").map(w=>w[0]).join("").slice(0,2).toUpperCase();
+    E().staff.push({init,name,role:$("nfRole").value||"—",dept:$("nfDept").value||"—",sup:"—",type:$("nfType").value,since:"Jul 2026",mode:"Hybrid",qual:"—",cadre:$("nfCadre").value});
+    closeModal(); toast(name+" added to "+E().name+" register"); renderPage();
+  }
+  if(e.target.dataset.action==="saveLeave"){
+    E().leaveRows.unshift({who:$("lvWho").value,type:$("lvType").value,dates:$("lvDates").value||"TBC",status:"open"});
+    closeModal(); toast("Leave request submitted — approver notified via Gmail (simulated)"); renderPage();
+  }
+});
+
+/* =================== ROUTER =================== */
+function renderPage(){
+  const p = PAGES[page];
+  $("pageTitle").textContent = p.title;
+  const c = $("content");
+  c.innerHTML = p.render();
+  if(p.bind) p.bind(c);
+  c.querySelectorAll("[data-goto]").forEach(b=>b.addEventListener("click",()=>go(b.dataset.goto)));
+  c.querySelectorAll("[data-assign]").forEach(b=>b.addEventListener("click",()=>{
+    const p0 = PENDING.shift();
+    if(!p0) return;
+    const choice = b.dataset.assign;
+    if(choice==="split"){
+      DATA.gx.staff.push({...p0,dept:"Comms (split-service)",flag:"Split-service across GX and Switch — cost/time allocation to be defined"});
+      DATA.sw.staff.push({...p0,dept:"Tech (split-service)",flag:"Split-service across GX and Switch — cost/time allocation to be defined"});
+      toast(p0.name+" set to split-service across GX and Switch (simulated — confirm allocation ratio)");
+    } else {
+      DATA[choice].staff.push({...p0,flag:undefined});
+      toast(p0.name+" allocated to "+DATA[choice].name+" (simulated)");
+    }
+    renderPage();
+  }));
+}
+function go(p){
+  page = p;
+  document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active", b.dataset.page===p));
+  closeSidebar();
+  renderPage();
+  window.scrollTo({top:0});
+}
+document.querySelectorAll("#nav button").forEach(b=>b.addEventListener("click",()=>go(b.dataset.page)));
+
+document.querySelectorAll(".eswitch").forEach(btn=>btn.addEventListener("click",()=>{
+  document.querySelectorAll(".eswitch").forEach(b=>b.classList.remove("on"));
+  btn.classList.add("on");
+  entity = btn.dataset.entity;
+  renderPage();
+  toast("Workspace switched to "+E().name);
+}));
+
+const sb = $("sidebar"), scrim = $("scrim");
+function closeSidebar(){ sb.classList.remove("open"); scrim.classList.remove("on"); }
+$("hamburger").addEventListener("click",()=>{ sb.classList.toggle("open"); scrim.classList.toggle("on"); });
+scrim.addEventListener("click", closeSidebar);
+
+renderPage();
+</script>
+</body>
+</html>

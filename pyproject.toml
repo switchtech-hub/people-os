@@ -1,0 +1,13 @@
+[tool.black]
+line-length = 120
+target-version = ["py312"]
+extend-exclude = "/(migrations|static/vendor)/"
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "peopleos.settings.test"
+python_files = ["test_*.py", "*_tests.py"]
+addopts = "--strict-markers --reuse-db"
+markers = [
+    "slow: long-running tests",
+    "transactional: needs a real transaction, cannot reuse the db",
+]

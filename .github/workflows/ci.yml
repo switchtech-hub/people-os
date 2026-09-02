@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SECRET_KEY: ci-only-not-a-real-secret
+  DJANGO_SETTINGS_MODULE: peopleos.settings.test
+  DATABASE_URL: postgres://postgres:postgres@localhost:5432/peopleos_test
+
+jobs:
+  quality:
+    name: Lint and guardrails
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements/dev.pip
+      - name: Pre-commit (all files)
+        run: pre-commit run --all-files --show-diff-on-failure
+      - name: Project guardrails
+        run: python scripts/guardrails.py
+
+  test:
+    name: Tests and coverage
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: peopleos_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 10s
+          --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements/dev.pip -r requirements/test.pip
+
+      - name: Missing migrations
+        run: python manage.py makemigrations --check --dry-run
+
+      - name: Tests with coverage
+        run: pytest --cov=peopleos --cov-report=term-missing --cov-report=xml
+
+      # fail_under lives in .coveragerc. Overall 80%, lib/ 100%.
+      - name: Coverage floor for lib/
+        run: coverage report --include="peopleos/lib/*" --fail-under=100
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage
+          path: coverage.xml
+
+  pr-size:
+    name: Pull request size
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Warn on large diffs
+        run: |
+          BASE="origin/${{ github.base_ref }}"
+          CHANGED=$(git diff --numstat "$BASE"...HEAD \
+            -- . ':(exclude)*/migrations/*' ':(exclude)*/tests/*' \
+            | awk '{added+=$1; removed+=$2} END {print added+removed+0}')
+          echo "Non-migration, non-test diff: $CHANGED lines"
+          if [ "$CHANGED" -gt 400 ]; then
+            echo "::warning::Diff is $CHANGED lines. A roadmap step should be under 400."
+            echo "Say so in the PR so the next step can be split."
+          fi

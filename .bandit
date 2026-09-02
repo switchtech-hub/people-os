@@ -1,0 +1,4 @@
+[bandit]
+exclude = /tests,/migrations,/.venv,/node_modules
+# B101 assert_used: pytest relies on assert.
+skips = B101

@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.envrc
+*.sqlite3
+/media/
+/staticfiles/
+htmlcov/
+.coverage
+coverage.xml
+.pytest_cache/
+.mypy_cache/
+.DS_Store
+.idea/
+.vscode/
