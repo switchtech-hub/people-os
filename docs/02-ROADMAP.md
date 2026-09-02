@@ -499,7 +499,8 @@ against real 2026 dates.
 
 # Stage 7 — Cases
 
-**Estimate:** 8 days. **HR review: YES.**
+**Estimate:** 11 days — 8 for the case record, 3 for the anonymous channel.
+**HR review: YES.**
 
 The National Industrial Court expects a written query, a panel, contemporaneous notes,
 a documented decision and a route of appeal, and treats failure to follow our own
