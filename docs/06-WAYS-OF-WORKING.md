@@ -44,6 +44,21 @@ Types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `perf`, `ci`.
 - One approval, and green CI, before merge
 - Never push to `main`. Never force-push a shared branch
 
+**A gap you should know about.** GitHub branch protection and rulesets require a paid
+plan on private repositories, and this repository is on the free tier. So `main` is
+*not* server-enforced: nothing on GitHub will physically stop a direct push.
+
+What guards it instead:
+
+- the `no-commit-to-branch` pre-commit hook, which refuses a local commit on `main` -
+  this is why `pre-commit install` is not optional
+- CI still runs on every pull request, so a broken change is still visible
+- convention, and the fact that the tech lead reads the commit log
+
+If we upgrade the plan, enabling protection is a five-minute job and should be done the
+same day. Until then, treat "never push to `main`" as a rule you keep rather than one
+the tooling keeps for you.
+
 ---
 
 ## Working with AI assistance

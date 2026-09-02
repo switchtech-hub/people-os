@@ -26,6 +26,10 @@ jobs:
           cache: pip
       - run: pip install -r requirements/dev.pip
       - name: Pre-commit (all files)
+        env:
+          # no-commit-to-branch: CI checks out main by design.
+          # django-makemigrations-check: needs a database; the test job does it.
+          SKIP: no-commit-to-branch,django-makemigrations-check
         run: pre-commit run --all-files --show-diff-on-failure
       - name: Project guardrails
         run: python scripts/guardrails.py

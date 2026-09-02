@@ -18,18 +18,23 @@ repos:
       - id: detect-private-key
       - id: no-commit-to-branch
         args: ["--branch", "main"]
+        # Local guard only. CI checks out main, so ci.yml SKIPs this hook.
 
   - repo: https://github.com/psf/black
     rev: 24.10.0
     hooks:
       - id: black
         args: ["--line-length=120"]
+        # pre-commit passes filenames explicitly, which overrides the
+        # extend-exclude in pyproject.toml. Exclude at the hook level too.
+        exclude: ^peopleos/.*/migrations/.*$
 
   - repo: https://github.com/PyCQA/isort
     rev: 5.13.2
     hooks:
       - id: isort
         args: ["--profile=black", "--line-length=120"]
+        exclude: ^peopleos/.*/migrations/.*$
 
   - repo: https://github.com/PyCQA/flake8
     rev: 7.1.1
