@@ -114,16 +114,37 @@ class Entity(ProjectBaseModel):
     pension_employer_code = ...
 ```
 
-- **If the Group turns out to be one employer:** one Entity with
-  `is_legal_employer=True`, three operating entities with `False`.
-- **If three employers:** three with `True`.
+**Settled 2 September 2026: three legal employers.** CISD, GX Media House and Switch are
+separately registered with CAC and, since the 2026 tax year, separately registered with
+FCT-IRS. Seed `is_legal_employer=True` on those three. **Greenswitch Group is `False`** —
+it is a grouping, not an employer.
 
 `Employment.employer` points only at entities where `is_legal_employer=True`.
-`Assignment.entity` points at any entity. No application code branches on the answer.
+`Assignment.entity` points at any entity, the Group included. No application code
+branches on how many employers there are.
 
-There is always a `Greenswitch Group` entity. The Executive Director's employment and
-all group-level objectives belong to it. The prototype modelled the Group principal as
-a row inside CISD; that was an artefact of the allocation rule, not a fact.
+The `Greenswitch Group` entity still exists and still matters: group-level objectives
+and group-wide assignments belong to it. But because it is not an employer, **the
+Executive Director's `Employment` sits with whichever of the three actually employs him,
+and his `Assignment` is to the Group.** That separation is the whole point of splitting
+Employment from Assignment — the prototype could only model him as a row inside CISD,
+which was an artefact of the allocation rule rather than a fact.
+
+### Two allocations of staff to entities now exist, and they may disagree
+
+- The allocation workbook assigns people by **department** — "all Communications roles
+  map to GX". An operating rule. It drives `Assignment`.
+- Finance has assigned people by **legal employer**, for PAYE. An employment fact. It
+  drives `Employment.employer`.
+
+Where the two disagree, neither is wrong; that is precisely the case the three-layer
+model exists to express. But each disagreement is something a person should have decided
+deliberately, so the Stage 2.5 import reconciles both lists and reports every mismatch
+rather than silently preferring one.
+
+The prototype also notes a *"future split between Switch Advisory and Switch Technologies
+pending FJ decision"*, so the entity map is still not final — a second reason assignments
+are dated rows rather than array membership.
 
 ### Entity scoping is a security control
 
@@ -259,3 +280,4 @@ future reader would otherwise have to reverse-engineer.
 | [0004](adr/0004-server-rendered-not-spa.md) | Server-rendered Django, not a SPA |
 | [0005](adr/0005-internal-tool-visual-system.md) | Internal tool UI, not the Cinematic design system |
 | [0006](adr/0006-uuid-primary-keys.md) | UUID primary keys on business models |
+| [0007](adr/0007-anonymous-disclosure-channel.md) | Anonymous disclosure, separate from grievance — *proposed* |

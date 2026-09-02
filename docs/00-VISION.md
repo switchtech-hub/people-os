@@ -60,20 +60,36 @@ an oversight:
 | Our own tax engine | PAYE bands changed on 1 January 2026 and will change again | A payroll provider behind our own interface — see ADR-0003 |
 | An expenses system | Finance already has one | Out of scope entirely |
 
-## Open business questions the build does not wait for
+## The entity structure — settled
 
-Two decisions are still with the Executive Director. **The architecture absorbs both,
-so neither blocks development.** This is deliberate — see ADR-0002 and ADR-0003.
+**CISD, GX Media House and Switch are three separately CAC-registered legal employers.**
+Confirmed by the Executive Director, 2 September 2026. Finance has registered all three
+with FCT-IRS, and from the 2026 tax year PAYE is remitted under the entity that actually
+employs each person. Up to and including 2025 everything was remitted under CISD.
 
-1. **Are CISD, GX and Switch three registered employers, or one employer with three
-   trading identities?** The `Entity` model carries an `is_legal_employer` flag, so the
-   same code serves either answer. Only the seed data changes.
-2. **Does payroll compute in-platform, or integrate a Nigerian provider?** Payroll sits
-   behind a provider interface. The decision changes which adapter we write, not the
-   shape of anything above it.
+What follows from that:
 
-If you find yourself blocked by either question, you have gone outside the
-architecture. Stop and raise it.
+- Three `Entity` rows carry `is_legal_employer=True`. **Greenswitch Group does not** —
+  it is a grouping, not an employer. The Group entity still exists, and group-level
+  objectives and assignments belong to it.
+- Every `Employment` points at one of the three real employers.
+- Three sets of statutory obligations: three PAYE registrations, three pension employer
+  codes, three NHF, NSITF and ITF streams. The obligation register in Stage 6 is
+  per-entity, not group-wide.
+- Where someone is employed by one entity but assigned to another, the cost needs an
+  intercompany recharge. That is a finance policy, not a platform feature, but the
+  `Assignment` percentages are what it will be calculated from.
+
+See ADR-0002.
+
+## The one question still open
+
+**Does payroll compute in-platform, or integrate a Nigerian provider?** Payroll sits
+behind a provider interface, so the decision changes which adapter we write, not the
+shape of anything above it. See ADR-0003.
+
+If you find yourself blocked by it, you have gone outside the architecture. Stop and
+raise it.
 
 ## Who uses it
 

@@ -1,6 +1,6 @@
 # ADR-0002 — Person / Employment / Assignment, and the entity flag
 
-**Status:** Accepted · **Date:** 2026-09-02
+**Status:** Accepted · **Date:** 2026-09-02 · **Open question resolved:** 2026-09-02
 
 ## Context
 
@@ -24,10 +24,26 @@ Three concepts, not one:
 entities; `Assignment.entity` points at any. No application code branches on how many
 employers there are.
 
+## Resolution of the open question
+
+Answered the same day the ADR was written. **Three legal employers**: CISD, GX Media
+House and Switch are separately CAC-registered, and Finance has now registered all three
+with FCT-IRS. From the 2026 tax year PAYE is remitted under the employing entity; 2025
+and earlier went entirely under CISD.
+
+Seed `is_legal_employer=True` on those three and `False` on Greenswitch Group. The flag
+stays in the model — it cost nothing, it let the build start before the answer arrived,
+and it is what a future restructuring will turn.
+
 ## Consequences
 
-- The open structural question changes seed data, not code. Either answer is one data
-  migration.
+- The structural question changed seed data, not code. Exactly as intended.
+- Three sets of statutory obligations rather than one: three PAYE registrations, three
+  pension employer codes, three NHF/NSITF/ITF streams. Stage 6.3's register is
+  per-entity.
+- Cross-entity assignment now implies an intercompany recharge. That is a finance
+  policy, not a platform feature, but `Assignment` percentages are what it is calculated
+  from.
 - Cost allocation across entities becomes expressible, which the prototype could not do.
 - Slightly more complex than a single `Employee` table — justified by the fact that a
   quarter of the current roster cannot be represented without it.

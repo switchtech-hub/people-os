@@ -204,14 +204,19 @@ be set before the first migration. This step adds the screens.
 **Build**
 - `apps/core`: `Entity` with `is_legal_employer` and the employer registration fields
   (`docs/01-ARCHITECTURE.md` §4), `Department`, `Location`
-- A data migration seeding: Greenswitch Group, CISD, GX Media House, Switch
-- **Seed with `is_legal_employer=True` on the Group only, and a comment in the migration
-  saying this is provisional pending the ED's decision.** A follow-up data migration
-  flips it if the answer is three employers
+- A data migration seeding four entities: Greenswitch Group, CISD, GX Media House, Switch
+- **`is_legal_employer=True` on CISD, GX and Switch. `False` on Greenswitch Group** —
+  settled by the ED on 2 September 2026; all three are separately CAC-registered and
+  separately registered with FCT-IRS
+- Employer registration fields on the three: employer TIN, PAYE registration, pension
+  employer code. Get the actual values from Victory in Finance — do not invent them, and
+  leave them null rather than guessing
 
 **Acceptance criteria**
 - [ ] Four entities exist after `migrate` on an empty database
-- [ ] `Entity.objects.legal_employers()` returns only flagged entities
+- [ ] `Entity.objects.legal_employers()` returns exactly CISD, GX and Switch
+- [ ] Greenswitch Group exists and is not a legal employer
+- [ ] `Employment.employer` will not accept an entity where the flag is false
 - [ ] Changing the flag requires no code change anywhere else
 
 ---
@@ -393,6 +398,13 @@ The workbook contains a hire date reading Aug 2004, a duplicated record for one 
 four mixed-department labels and one unresolved supervisor. **Do not clean these
 silently.** Report them and let HR decide each one.
 
+**Reconcile two lists, not one.** The allocation workbook assigns people to entities by
+department; Finance has assigned people to employers for PAYE. The first drives
+`Assignment`, the second drives `Employment.employer`, and they may disagree — which is
+legitimate, but every disagreement must be surfaced. Ask Victory in Finance for the
+definitive list of which staff are employed by which entity; that list, not the workbook,
+is authoritative for `Employment`.
+
 **Acceptance criteria**
 - [ ] Import into an empty staging database produces the full register
 - [ ] The exception report lists every record that failed validation and why
@@ -474,9 +486,10 @@ against real 2026 dates.
 - **6.1** `Policy` and `PolicyVersion` with version history
 - **6.2** Acknowledgement tracking — who read what, when. This is the evidence a fair-
   hearing defence rests on
-- **6.3** The statutory obligation register: PAYE by the 10th, pension within 7 days,
-  NHF within a month, NSITF before the 16th, ITF annually by 1 April, NDPC compliance
-  audit return by 31 March. Each with an owner, a due date, a status and a filed receipt
+- **6.3** The statutory obligation register, **per employing entity — three of
+  everything**: PAYE by the 10th, pension within 7 days, NHF within a month, NSITF
+  before the 16th, ITF annually by 1 April, NDPC compliance audit return by 31 March.
+  Each with an owner, a due date, a status and a filed receipt
 - **6.4** NDPA tooling: retention schedule per record type, data subject access export,
   breach register
 
@@ -497,6 +510,10 @@ handbook as denial of fair hearing.
 - **7.2** `CaseEvent` — every step append-only, timestamped, attributed
 - **7.3** Panel composition, notes, decision, appeal
 - **7.4** Access: HR and the Executive Director only. **Not Finance. Not team leads**
+- **7.5** An anonymous disclosure channel — requested by the ED, 2 September 2026. See
+  ADR-0007 before building it; "anonymous" is a hard technical requirement, not a
+  checkbox, and it interacts badly with the fair-hearing rules the rest of this stage
+  exists to satisfy
 
 **Model what we actually do**, from Phibi's answer on the current process — not from a
 template found online.
