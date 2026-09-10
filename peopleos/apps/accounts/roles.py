@@ -37,11 +37,23 @@ GROUP_WIDE_ROLES = frozenset({HR, FINANCE, EXECUTIVE_DIRECTOR})
 #: board-level fact, not an HR task; it goes through a migration so it leaves a
 #: reviewable trail.
 ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
-    EMPLOYEE: ("accounts.access_application",),
+    EMPLOYEE: (
+        "accounts.access_application",
+        # Scope narrows every one of these to the employee's own record, so
+        # holding them is not the same as being able to read anyone else's.
+        "people.view_person",
+        "people.view_contactdetail",
+        "people.view_nextofkin",
+        "people.view_statutoryidentity",
+    ),
     TEAM_LEAD: (
         "accounts.access_application",
         "core.view_department",
         "core.view_location",
+        # Name, role and department for their own team. Deliberately no contact,
+        # statutory or bank permission: a team lead sees who someone is, not
+        # their national identity number or where their salary is paid.
+        "people.view_person",
     ),
     HR: (
         "accounts.access_application",
@@ -56,10 +68,29 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "core.view_location",
         "core.add_location",
         "core.change_location",
+        "people.view_person",
+        "people.add_person",
+        "people.change_person",
+        "people.view_statutoryidentity",
+        "people.add_statutoryidentity",
+        "people.change_statutoryidentity",
+        "people.view_bankaccount",
+        "people.add_bankaccount",
+        "people.change_bankaccount",
+        "people.view_contactdetail",
+        "people.add_contactdetail",
+        "people.change_contactdetail",
+        "people.view_nextofkin",
+        "people.add_nextofkin",
+        "people.change_nextofkin",
     ),
     FINANCE: (
         "accounts.access_application",
         "core.view_entity",
+        # No person permissions at all. Finance holds pay data and has no
+        # business in personal files. Bank details become reachable in Stage 9
+        # through a payroll view that shows a name and an account number, not
+        # through the personal record.
     ),
     EXECUTIVE_DIRECTOR: (
         "accounts.access_application",
@@ -67,6 +98,8 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "core.view_entity",
         "core.view_department",
         "core.view_location",
+        "people.view_person",
+        "people.view_contactdetail",
     ),
 }
 

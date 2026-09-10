@@ -32,10 +32,23 @@ We separate three things that are genuinely different:
 
 ```
 Person          One row per human being, for life. Survives every change of job,
-                entity and contract. Holds identity, contact and statutory data.
-                  → legal name, preferred name, date of birth, gender,
-                    NIN, TIN, state of residence, bank account,
-                    PFA + RSA PIN, NHF number, next of kin, contacts
+                entity and contract.
+                  → legal name, preferred name, date of birth, gender
+
+                The sensitive parts hang off it as separate models rather than
+                extra columns, so "a team lead may see the person but not their
+                pay" is one absent row in the permission table instead of
+                field-level logic in every template:
+
+                  StatutoryIdentity  NIN, TIN, state of residence,
+                                     PFA + RSA PIN, NHF number
+                  BankAccount        bank, account name, account number
+                  ContactDetail      personal email, phone, address
+                  NextOfKin          several per person
+
+                BankAccount is split from StatutoryIdentity because different
+                people need each: Finance must see an account number to run
+                payroll, and is deliberately excluded from personal files.
 
 Employment      The legal relationship with an employer. A Person may have several
                 over a lifetime (rehire, conversion from intern to staff, transfer

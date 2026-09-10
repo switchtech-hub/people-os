@@ -47,6 +47,7 @@ THIRD_PARTY_APPS = [
 PROJECT_APPS = [
     "peopleos.apps.core",
     "peopleos.apps.accounts",
+    "peopleos.apps.people",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + PROJECT_APPS

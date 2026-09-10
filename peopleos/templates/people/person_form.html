@@ -1,0 +1,14 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{{ heading }} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{{ heading }}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4" style="max-width:560px">
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% include "includes/form_fields.html" %}
+      <button type="submit" class="btn btn-primary">{% trans "Save" %}</button>
+      <a class="btn btn-link" href="{% url 'people.PersonListView' %}">{% trans "Cancel" %}</a>
+    </form>
+  </div>
+{% endblock %}

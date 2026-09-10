@@ -7,6 +7,9 @@
   <nav class="app-nav">
     <div class="nav-label">{% trans "Core" %}</div>
     <a href="{% url 'core.HomeView' %}" class="{% if request.resolver_match.url_name == 'core.HomeView' %}active{% endif %}">{% trans "Dashboard" %}</a>
+    {% if perms.people.view_person %}
+      <a href="{% url 'people.PersonListView' %}" class="{% if 'people.' in request.resolver_match.url_name %}active{% endif %}">{% trans "People" %}</a>
+    {% endif %}
   </nav>
   <div class="foot">
     Na-aka Hub · Gudu District<br>FCT Abuja
