@@ -230,7 +230,10 @@ be set before the first migration. This step adds the screens.
   `app.codename` permissions. `EMPLOYEE`, `TEAM_LEAD`, `HR`, `FINANCE`,
   `EXECUTIVE_DIRECTOR`
 - `create_or_modify_group_by_name()` per `DEVELOPMENT_GUIDELINES.md` §19
-- `EntityMembership` — which entities a user may see, and in which role
+- `EntityMembership` — which entities a user may see. **Role is global, one per
+  user**, not per membership: at 26 people nobody is HR in one entity and an employee
+  in another, and a team lead's scope comes from reporting lines rather than entity
+  membership. Moving role onto the membership row later is a small migration.
 - A management command `sync_roles` that is idempotent, run on deploy
 
 **Do not build yet**

@@ -9,7 +9,7 @@ from django.contrib.auth.models import Permission
 import factory
 import factory.django
 
-from peopleos.apps.accounts.models import User
+from peopleos.apps.accounts.models import EntityMembership, User
 
 
 class UserFactory(factory.django.DjangoModelFactory):
@@ -32,9 +32,9 @@ class UserFactory(factory.django.DjangoModelFactory):
     def can_access(self, create, extracted, **kwargs):
         """Grant ``access_application`` unless the test asks for it withheld.
 
-        Every real role holds this permission, so granting it by default keeps
-        tests about *other* behaviour from tripping over it. Pass
-        ``can_access=False`` to build a user whose access is suspended.
+        Granted directly rather than through a role, so that tests about other
+        behaviour do not have to care which role they picked. Pass
+        ``can_access=False`` for a user whose access is suspended.
         """
         if not create or extracted is False:
             return
@@ -45,7 +45,22 @@ class UserFactory(factory.django.DjangoModelFactory):
             )
         )
 
+    @factory.post_generation
+    def role(self, create, extracted, **kwargs):
+        """Assign a role group, e.g. ``UserFactory(role=roles.HR)``."""
+        if not create or not extracted:
+            return
+        self.assign_role(extracted)
+
 
 class SuperUserFactory(UserFactory):
     is_staff = True
     is_superuser = True
+
+
+class EntityMembershipFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = EntityMembership
+
+    user = factory.SubFactory(UserFactory)
+    entity = factory.SubFactory("peopleos.apps.core.factories.EntityFactory")

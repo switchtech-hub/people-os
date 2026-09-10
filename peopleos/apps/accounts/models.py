@@ -17,6 +17,8 @@ from django.db import models
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+from peopleos.lib.models import ProjectBaseModel
+
 
 class UserManager(BaseUserManager):
     """Manager for a user identified by email rather than a username."""
@@ -90,12 +92,79 @@ class User(AbstractBaseUser, PermissionsMixin):
         self.email = self.email.lower().strip()
         super().save(*args, **kwargs)
 
-    def accessible_entity_ids(self) -> frozenset:
-        """Entities this user may see.
+    @property
+    def role(self) -> str | None:
+        """The single role this user holds, or None.
 
-        Stage 0 returns nothing, so every entity-scoped view is empty. That is
-        deliberate: a security control should fail closed. **Stage 1.2 replaces this**
-        with a lookup over ``EntityMembership``, and the test that asserts the empty
-        default is replaced at the same time.
+        Roles are Django groups. A user holds at most one - see
+        ``docs/01-ARCHITECTURE.md`` section 5 for why it is global rather than
+        per-entity.
         """
-        return frozenset()
+        from peopleos.apps.accounts.roles import ALL_ROLES
+
+        return next((g.name for g in self.groups.all() if g.name in ALL_ROLES), None)
+
+    def assign_role(self, role: str) -> None:
+        """Give this user exactly this role, removing any other."""
+        from django.contrib.auth.models import Group
+
+        from peopleos.apps.accounts.roles import ALL_ROLES
+
+        if role not in ALL_ROLES:
+            raise ValueError(f"{role!r} is not a role. Expected one of {', '.join(ALL_ROLES)}.")
+        self.groups.remove(*Group.objects.filter(name__in=ALL_ROLES).exclude(name=role))
+        self.groups.add(Group.objects.get(name=role))
+
+    def accessible_entity_ids(self) -> frozenset:
+        """Entities this user may see. Fails closed.
+
+        * A user who is inactive, or holds no role, sees nothing.
+        * HR, Finance and the Executive Director see every active entity - their
+          remit is the group, and requiring them to be enrolled in each entity
+          separately would be a membership list nobody remembers to update.
+        * Everyone else sees the entities they are explicitly a member of.
+
+        A superuser sees everything, which is what being a superuser means in
+        Django; it is stated here rather than left to be discovered.
+        """
+        from peopleos.apps.accounts.roles import GROUP_WIDE_ROLES
+        from peopleos.apps.core.models import Entity
+
+        if not self.is_active:
+            return frozenset()
+        if self.is_superuser or self.role in GROUP_WIDE_ROLES:
+            return frozenset(Entity.objects.active().values_list("pk", flat=True))
+        return frozenset(self.entity_memberships.filter(entity__is_active=True).values_list("entity_id", flat=True))
+
+
+class EntityMembership(ProjectBaseModel):
+    """Which entities a user may see.
+
+    Only meaningful for roles that are not group-wide: HR, Finance and the
+    Executive Director see every entity by virtue of their role, so they do not
+    need rows here. An employee or a team lead does.
+    """
+
+    user = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.CASCADE,
+        related_name="entity_memberships",
+        verbose_name=_("user"),
+    )
+    entity = models.ForeignKey(
+        "core.Entity",
+        on_delete=models.PROTECT,
+        related_name="memberships",
+        verbose_name=_("entity"),
+    )
+
+    class Meta:
+        verbose_name = _("entity membership")
+        verbose_name_plural = _("entity memberships")
+        constraints = [
+            models.UniqueConstraint(fields=["user", "entity"], name="unique_user_entity_membership"),
+        ]
+        ordering = ["entity__name"]
+
+    def __str__(self) -> str:
+        return f"{self.user} \u2192 {self.entity}"

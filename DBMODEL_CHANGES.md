@@ -13,6 +13,19 @@ Format:
 
 ---
 
+## 2026-09-10 — `EntityMembership`, and the role groups (Festus Oyebami)
+
+- `accounts/0003_entitymembership.py` — one new table recording which entities a user may
+  see, unique on (user, entity). Only meaningful for roles that are not group-wide: HR,
+  Finance and the Executive Director see every entity by virtue of their role, so they
+  hold no rows here.
+- **No migration creates the role groups.** They are synced from
+  `accounts/roles.py::ROLE_PERMISSIONS` by a `post_migrate` receiver, so a deploy, a fresh
+  database and a test database all converge on whatever the table says. It sets rather
+  than adds permissions, so deleting an entry from the table removes it from the group on
+  the next migrate.
+- Backwards compatible: yes. One new table, no changes to existing ones.
+
 ## 2026-09-10 — Reference data: `Entity`, `Department`, `Location` (Festus Oyebami)
 
 - `core/0001_initial.py` — three new tables.
