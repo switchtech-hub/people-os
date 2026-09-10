@@ -5,6 +5,27 @@ from peopleos.apps.people import views
 urlpatterns = [
     path("", views.PersonListView.as_view(), name="people.PersonListView"),
     path("add/", views.PersonCreateView.as_view(), name="people.PersonCreateView"),
+    path("me/", views.MyRecordView.as_view(), name="people.MyRecordView"),
+    path(
+        "me/change/<str:section>/",
+        views.RequestProfileChangeView.as_view(),
+        name="people.RequestProfileChangeView",
+    ),
+    path(
+        "change-requests/",
+        views.ChangeRequestListView.as_view(),
+        name="people.ChangeRequestListView",
+    ),
+    path(
+        "change-requests/<uuid:pk>/approve/",
+        views.ApproveChangeRequestView.as_view(),
+        name="people.ApproveChangeRequestView",
+    ),
+    path(
+        "change-requests/<uuid:pk>/reject/",
+        views.RejectChangeRequestView.as_view(),
+        name="people.RejectChangeRequestView",
+    ),
     path("org-chart/", views.OrgChartView.as_view(), name="people.OrgChartView"),
     path("data-quality/", views.DataQualityView.as_view(), name="people.DataQualityView"),
     path("<uuid:pk>/", views.PersonDetailView.as_view(), name="people.PersonDetailView"),

@@ -20,9 +20,11 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.core.exceptions import ValidationError
 from django.db.models import QuerySet
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
-from django.views.generic import CreateView, DetailView, FormView, ListView, TemplateView, UpdateView
+from django.utils.translation import ngettext
+from django.views.generic import CreateView, DetailView, FormView, ListView, TemplateView, UpdateView, View
 
 from peopleos.apps.accounts.mixins import SensitiveReadLogMixin
 from peopleos.apps.people import services
@@ -32,9 +34,11 @@ from peopleos.apps.people.forms import (
     ChangeSalaryForm,
     EndEmploymentForm,
     PersonForm,
+    RejectChangeForm,
     StartEmploymentForm,
+    change_request_form_class,
 )
-from peopleos.apps.people.models import Employment, Person
+from peopleos.apps.people.models import Employment, Person, ProfileChangeRequest
 
 
 class PersonScopedMixin:
@@ -291,3 +295,185 @@ class DataQualityView(LoginRequiredMixin, PermissionRequiredMixin, TemplateView)
         context = super().get_context_data(**kwargs)
         context["exceptions"] = services.data_quality_exceptions()
         return context
+
+
+class MyRecordView(LoginRequiredMixin, PermissionRequiredMixin, DetailView):
+    """The signed-in person's own record.
+
+    A stable address that does not require anyone to know their own identifier.
+    Someone with a login but no staff record - which happens while a joiner is
+    being set up - gets a 404 rather than an error.
+    """
+
+    template_name = "people/person_detail.html"
+    permission_required = "people.view_person"
+    context_object_name = "person"
+
+    def get_object(self, queryset: QuerySet | None = None) -> Any:
+        person = Person.objects.filter(user=self.request.user).first()
+        if person is None:
+            raise Http404("You do not have a staff record yet.")
+        return person
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        person = self.object
+        context["next_of_kin"] = person.next_of_kin.all()
+        context["employments"] = person.employments.select_related("employer").prefetch_related("salary_records")
+        context["current_employment"] = person.employments.current().first()
+        context["assignments"] = person.assignments.current().select_related("entity", "department", "reports_to")
+        context["direct_reports"] = (
+            Person.objects.filter(assignments__reports_to=person, assignments__effective_to__isnull=True)
+            .distinct()
+            .order_by("legal_name")
+        )
+        context["is_own_record"] = True
+        return context
+
+
+class RequestProfileChangeView(LoginRequiredMixin, PermissionRequiredMixin, FormView):
+    """Ask HR to change one part of your own record.
+
+    Nothing is written to the record here. Each changed field becomes its own
+    pending request, so HR can accept the new phone number and query the new
+    bank account separately.
+    """
+
+    template_name = "people/change_request_form.html"
+    permission_required = "people.add_profilechangerequest"
+
+    SECTIONS = {
+        "contact": ("contact_detail", "Contact details"),
+        "bank": ("bank_account", "Bank account"),
+    }
+
+    def dispatch(self, request, *args: Any, **kwargs: Any):  # type: ignore[no-untyped-def]
+        if not request.user.is_authenticated:
+            return super().dispatch(request, *args, **kwargs)
+        self.person = get_object_or_404(Person, user=request.user)
+        section = self.kwargs["section"]
+        if section not in self.SECTIONS:
+            raise Http404("No such section.")
+        attribute, self.section_label = self.SECTIONS[section]
+        self.instance = getattr(self.person, attribute, None)
+        if self.instance is None:
+            raise Http404("There is nothing recorded here yet. HR can add it for you.")
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_form_class(self):  # type: ignore[no-untyped-def]
+        return change_request_form_class(self.instance)
+
+    def get_form_kwargs(self) -> dict[str, Any]:
+        kwargs = super().get_form_kwargs()
+        kwargs["instance"] = self.instance
+        return kwargs
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        context["person"] = self.person
+        context["heading"] = f"Request a change: {self.section_label}"
+        return context
+
+    def form_valid(self, form):  # type: ignore[no-untyped-def]
+        changes = {name: form.cleaned_data[name] for name in form.changed_data}
+        try:
+            created = services.request_profile_changes(
+                person=self.person,
+                requested_by=self.request.user,
+                instance=self.instance,
+                changes=changes,
+            )
+        except ValidationError as error:
+            for message in error.messages:
+                form.add_error(None, message)
+            return self.form_invalid(form)
+        messages.success(
+            self.request,
+            ngettext(
+                "%(count)s change sent to HR. Your record is unchanged until they accept it.",
+                "%(count)s changes sent to HR. Your record is unchanged until they accept it.",
+                len(created),
+            )
+            % {"count": len(created)},
+        )
+        return redirect("people.MyRecordView")
+
+
+class ChangeRequestListView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
+    """HR sees the whole queue; everyone else sees only what they asked for."""
+
+    template_name = "people/change_request_list.html"
+    permission_required = "people.view_profilechangerequest"
+    context_object_name = "requests"
+    paginate_by = 50
+
+    def get_queryset(self) -> QuerySet:
+        return (
+            ProfileChangeRequest.objects.visible_to(self.request.user)
+            .select_related("person", "requested_by", "reviewed_by", "content_type")
+            .order_by("status", "-created_date")
+        )
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        context["pending_count"] = ProfileChangeRequest.objects.visible_to(self.request.user).pending().count()
+        return context
+
+
+class ChangeRequestDecisionMixin:
+    """Shared lookup for the two decision views.
+
+    Carries no access control of its own - each view declares the mixins and its
+    own ``permission_required``, so the protection is visible on the class rather
+    than inherited from somewhere a reader has to go and find. Declaring it here
+    would not work anyway: ``PermissionRequiredMixin`` sets
+    ``permission_required = None`` and sits earlier in the MRO, so it wins.
+    """
+
+    def get_request_object(self) -> ProfileChangeRequest:
+        return get_object_or_404(ProfileChangeRequest, pk=self.kwargs["pk"])
+
+
+class ApproveChangeRequestView(LoginRequiredMixin, PermissionRequiredMixin, ChangeRequestDecisionMixin, View):
+    """Accept a change. POST only: it writes to somebody's record."""
+
+    permission_required = "people.change_profilechangerequest"
+
+    def post(self, request, *args: Any, **kwargs: Any):  # type: ignore[no-untyped-def]
+        change_request = self.get_request_object()
+        try:
+            services.approve_profile_change(request_obj=change_request, reviewed_by=request.user)
+        except ValidationError as error:
+            messages.error(request, " ".join(error.messages))
+        else:
+            messages.success(request, "Change applied and the employee told.")
+        return redirect("people.ChangeRequestListView")
+
+
+class RejectChangeRequestView(LoginRequiredMixin, PermissionRequiredMixin, ChangeRequestDecisionMixin, FormView):
+    """Decline a change, with a reason the employee is sent."""
+
+    permission_required = "people.change_profilechangerequest"
+    template_name = "people/action_form.html"
+    form_class = RejectChangeForm
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        change_request = self.get_request_object()
+        context["person"] = change_request.person
+        context["heading"] = f"Not approving: {change_request.field_label}"
+        return context
+
+    def form_valid(self, form):  # type: ignore[no-untyped-def]
+        try:
+            services.reject_profile_change(
+                request_obj=self.get_request_object(),
+                reviewed_by=self.request.user,
+                reason=form.cleaned_data["reason"],
+            )
+        except ValidationError as error:
+            for message in error.messages:
+                form.add_error(None, message)
+            return self.form_invalid(form)
+        messages.success(self.request, "Recorded, and the employee has been told why.")
+        return redirect("people.ChangeRequestListView")

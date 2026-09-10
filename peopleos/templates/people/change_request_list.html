@@ -1,0 +1,61 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Change requests" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "Change requests" %}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4">
+    <p class="text-muted small mb-3">
+      {% blocktrans trimmed count counter=pending_count %}
+        {{ counter }} request waiting.
+      {% plural %}
+        {{ counter }} requests waiting.
+      {% endblocktrans %}
+    </p>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th>{% trans "Person" %}</th>
+            <th>{% trans "Field" %}</th>
+            <th>{% trans "From" %}</th>
+            <th>{% trans "To" %}</th>
+            <th>{% trans "Status" %}</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for change in requests %}
+            <tr>
+              <td class="small">{{ change.person.display_name }}</td>
+              <td class="small">{{ change.field_label }}</td>
+              <td class="small text-muted">{{ change.current_value|default:"—" }}</td>
+              <td class="small">{{ change.requested_value|default:"—" }}</td>
+              <td class="small">
+                {% if change.status == "PENDING" %}
+                  <span class="badge text-bg-warning">{{ change.get_status_display }}</span>
+                {% elif change.status == "APPROVED" %}
+                  <span class="badge text-bg-success">{{ change.get_status_display }}</span>
+                {% else %}
+                  <span class="badge text-bg-secondary" title="{{ change.decision_note }}">{{ change.get_status_display }}</span>
+                {% endif %}
+              </td>
+              <td class="text-end">
+                {% if change.is_pending and perms.people.change_profilechangerequest %}
+                  <form method="post" action="{% url 'people.ApproveChangeRequestView' change.pk %}" class="d-inline">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-primary">{% trans "Approve" %}</button>
+                  </form>
+                  <a class="btn btn-sm btn-outline-secondary" href="{% url 'people.RejectChangeRequestView' change.pk %}">
+                    {% trans "Not approved" %}
+                  </a>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6" class="text-muted small">{% trans "Nothing waiting." %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endblock %}

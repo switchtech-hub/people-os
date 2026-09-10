@@ -49,6 +49,10 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         # own pay belongs with payslips in Stage 9, not on the staff record.
         "people.view_employment",
         "people.view_assignment",
+        # Everyone may ask to change their own contact details. Approving
+        # them is change_profilechangerequest, which only HR holds.
+        "people.add_profilechangerequest",
+        "people.view_profilechangerequest",
     ),
     TEAM_LEAD: (
         "accounts.access_application",
@@ -62,6 +66,10 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         # view_salaryrecord: a team lead never sees what anyone is paid.
         "people.view_employment",
         "people.view_assignment",
+        # Everyone may ask to change their own contact details. Approving
+        # them is change_profilechangerequest, which only HR holds.
+        "people.add_profilechangerequest",
+        "people.view_profilechangerequest",
     ),
     HR: (
         "accounts.access_application",
@@ -101,6 +109,9 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "people.add_assignment",
         "people.change_assignment",
         "people.view_dataquality",
+        "people.add_profilechangerequest",
+        "people.view_profilechangerequest",
+        "people.change_profilechangerequest",
     ),
     FINANCE: (
         "accounts.access_application",
@@ -111,6 +122,10 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "people.view_employment",
         "people.view_salaryrecord",
         "people.view_assignment",
+        # Everyone may ask to change their own contact details. Approving
+        # them is change_profilechangerequest, which only HR holds.
+        "people.add_profilechangerequest",
+        "people.view_profilechangerequest",
     ),
     EXECUTIVE_DIRECTOR: (
         "accounts.access_application",
@@ -124,6 +139,8 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "people.view_salaryrecord",
         "people.view_assignment",
         "people.view_dataquality",
+        "people.add_profilechangerequest",
+        "people.view_profilechangerequest",
     ),
 }
 

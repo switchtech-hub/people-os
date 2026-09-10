@@ -112,3 +112,37 @@ class AssignmentDateForm(BootstrapFormMixin, forms.Form):
         label=_("effective from"),
         help_text=_("Assignments in force are closed the day before this date."),
     )
+
+
+def change_request_form_class(instance) -> type[forms.ModelForm]:
+    """A form carrying only the fields an employee may ask to change.
+
+    Built from ``self_service.ALLOWED_FIELDS`` so the form and the service agree
+    by construction. The service checks again regardless - this narrows what the
+    page offers, and offering less is not the same as refusing more.
+    """
+    from peopleos.apps.people import self_service
+
+    # Named `allowed`, not `fields`: assigning `fields` inside the Meta body
+    # would make the name local to that body and the lookup on the right-hand
+    # side would fail. Class bodies do not close over the enclosing scope the
+    # way functions do.
+    allowed = tuple(self_service.ALLOWED_FIELDS.get(self_service.model_key(instance), ()))
+
+    class _ChangeRequestForm(BootstrapFormMixin, forms.ModelForm):
+        class Meta:
+            model = type(instance)
+            fields = allowed
+
+        def save(self, commit: bool = True):  # pragma: no cover - never used
+            raise NotImplementedError("Change requests are queued, not saved directly.")
+
+    return _ChangeRequestForm
+
+
+class RejectChangeForm(BootstrapFormMixin, forms.Form):
+    reason = forms.CharField(
+        widget=forms.Textarea(attrs={"rows": 3}),
+        label=_("Why not?"),
+        help_text=_("The employee is sent this."),
+    )
