@@ -45,6 +45,9 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "people.view_contactdetail",
         "people.view_nextofkin",
         "people.view_statutoryidentity",
+        # Their own contract type and dates. Not view_salaryrecord: seeing your
+        # own pay belongs with payslips in Stage 9, not on the staff record.
+        "people.view_employment",
     ),
     TEAM_LEAD: (
         "accounts.access_application",
@@ -54,6 +57,9 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         # statutory or bank permission: a team lead sees who someone is, not
         # their national identity number or where their salary is paid.
         "people.view_person",
+        # Contract type and dates for their own team. Deliberately NOT
+        # view_salaryrecord: a team lead never sees what anyone is paid.
+        "people.view_employment",
     ),
     HR: (
         "accounts.access_application",
@@ -83,14 +89,21 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "people.view_nextofkin",
         "people.add_nextofkin",
         "people.change_nextofkin",
+        "people.view_employment",
+        "people.add_employment",
+        "people.change_employment",
+        "people.view_salaryrecord",
+        "people.add_salaryrecord",
+        "people.change_salaryrecord",
     ),
     FINANCE: (
         "accounts.access_application",
         "core.view_entity",
-        # No person permissions at all. Finance holds pay data and has no
-        # business in personal files. Bank details become reachable in Stage 9
-        # through a payroll view that shows a name and an account number, not
-        # through the personal record.
+        # Employment and pay, which are Finance's business. No personal file:
+        # no contact details, no next of kin, no statutory identity. Bank
+        # details become reachable in Stage 9 through a payroll view.
+        "people.view_employment",
+        "people.view_salaryrecord",
     ),
     EXECUTIVE_DIRECTOR: (
         "accounts.access_application",
@@ -100,6 +113,8 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "core.view_location",
         "people.view_person",
         "people.view_contactdetail",
+        "people.view_employment",
+        "people.view_salaryrecord",
     ),
 }
 

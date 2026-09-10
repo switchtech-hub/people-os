@@ -22,3 +22,25 @@ class ContactPreference(models.TextChoices):
     PHONE = "PHONE", _("Phone")
     EMAIL = "EMAIL", _("Email")
     WHATSAPP = "WHATSAPP", _("WhatsApp")
+
+
+class ContractType(models.TextChoices):
+    """How someone is engaged.
+
+    Interns and corps members are on the register on the same footing as anyone
+    else: they hold statutory numbers, take leave and have contract end dates
+    that need chasing. The type changes the rules that apply to them, not
+    whether they are here.
+    """
+
+    FULL_TIME = "FULL_TIME", _("Full-time")
+    PART_TIME = "PART_TIME", _("Part-time")
+    INTERN = "INTERN", _("Intern")
+    NYSC = "NYSC", _("NYSC corps member")
+    CONSULTANT = "CONSULTANT", _("Consultant")
+    RETAINER = "RETAINER", _("Retainer")
+
+
+#: Engagements that always run to a fixed end date. The register carries several
+#: of these at any time and each one needs chasing before it lapses.
+FIXED_TERM_TYPES = frozenset({ContractType.INTERN, ContractType.NYSC})

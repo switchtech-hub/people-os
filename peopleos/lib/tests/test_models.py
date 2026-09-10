@@ -92,6 +92,33 @@ class TestImmutability:
         widget.serial = "SN-2"
         widget.save()  # in-memory instance has no loaded state to compare against
 
+    def test_an_immutable_foreign_key_cannot_be_changed(self):
+        """A FK loads as <name>_id, and the check used to look for <name>.
+
+        It found nothing to compare and silently protected nothing - which is
+        the worst way for a control like this to fail, because everything looks
+        configured.
+        """
+        from peopleos.lib.tests.support.models import ScopedThing
+
+        first, second = ScopedThing.objects.create(name="a"), ScopedThing.objects.create(name="b")
+        widget = Widget.objects.create(serial="SN-1", origin=first)
+
+        reloaded = Widget.objects.get(pk=widget.pk)
+        reloaded.origin = second
+        with pytest.raises(ImmutableFieldError, match="origin"):
+            reloaded.save()
+
+    def test_setting_an_immutable_foreign_key_to_the_same_value_is_allowed(self):
+        from peopleos.lib.tests.support.models import ScopedThing
+
+        thing = ScopedThing.objects.create(name="a")
+        widget = Widget.objects.create(serial="SN-1", origin=thing)
+
+        reloaded = Widget.objects.get(pk=widget.pk)
+        reloaded.origin = thing
+        reloaded.save()  # no exception
+
     def test_deferred_load_does_not_break_the_check(self):
         widget = Widget.objects.create(serial="SN-1")
         partial = Widget.objects.only("id", "label", "version").get(pk=widget.pk)

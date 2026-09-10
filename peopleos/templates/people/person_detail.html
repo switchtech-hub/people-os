@@ -66,6 +66,75 @@ permission. A team lead reaches a colleague's page and sees the first card only.
   </div>
 {% endif %}
 
+{% if perms.people.view_employment %}
+  <div class="card bg-white p-4 mb-3">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+      <h2 class="h6 mb-0">{% trans "Employment" %}</h2>
+      {% if perms.people.add_employment and not current_employment %}
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'people.StartEmploymentView' person.pk %}">
+          {% trans "Start an employment" %}
+        </a>
+      {% endif %}
+    </div>
+    {% for employment in employments %}
+      <div class="border-top pt-3 mt-3 small">
+        <div class="d-flex justify-content-between flex-wrap gap-2">
+          <div>
+            <strong>{{ employment.employer.name }}</strong> · {{ employment.get_contract_type_display }}<br>
+            <span class="text-muted">
+              {{ employment.start_date|date:"j M Y" }} –
+              {% if employment.end_date %}{{ employment.end_date|date:"j M Y" }}{% else %}{% trans "current" %}{% endif %}
+              {% if employment.probation_end_date %}
+                · {% trans "probation to" %} {{ employment.probation_end_date|date:"j M Y" }}
+              {% endif %}
+            </span>
+            {% if employment.end_reason %}<br><span class="text-muted">{{ employment.end_reason }}</span>{% endif %}
+          </div>
+          {% if employment.is_current %}
+            <div class="d-flex gap-2 align-items-start">
+              {% if perms.people.add_salaryrecord %}
+                <a class="btn btn-sm btn-outline-secondary"
+                   href="{% url 'people.ChangeSalaryView' person.pk employment.pk %}">{% trans "Change salary" %}</a>
+              {% endif %}
+              {% if perms.people.change_employment %}
+                <a class="btn btn-sm btn-outline-secondary"
+                   href="{% url 'people.EndEmploymentView' person.pk employment.pk %}">{% trans "End" %}</a>
+              {% endif %}
+            </div>
+          {% endif %}
+        </div>
+
+        {% if perms.people.view_salaryrecord %}
+          {% comment %}
+          Salary is a separate model precisely so this block can be absent for a
+          team lead without a single condition about job titles.
+          {% endcomment %}
+          <table class="table table-sm mt-2 mb-0">
+            <thead><tr>
+              <th class="fw-normal text-muted">{% trans "Annual gross" %}</th>
+              <th class="fw-normal text-muted">{% trans "From" %}</th>
+              <th class="fw-normal text-muted">{% trans "To" %}</th>
+            </tr></thead>
+            <tbody>
+              {% for salary in employment.salary_records.all %}
+                <tr>
+                  <td>&#8358;{{ salary.annual_gross|floatformat:2 }}</td>
+                  <td>{{ salary.effective_from|date:"j M Y" }}</td>
+                  <td>{% if salary.effective_to %}{{ salary.effective_to|date:"j M Y" }}{% else %}<span class="text-muted">{% trans "current" %}</span>{% endif %}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="3" class="text-muted">{% trans "No salary recorded." %}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% endif %}
+      </div>
+    {% empty %}
+      <p class="text-muted small mb-0">{% trans "No employment recorded." %}</p>
+    {% endfor %}
+  </div>
+{% endif %}
+
 {% if perms.people.view_nextofkin %}
   <div class="card bg-white p-4">
     <h2 class="h6 mb-3">{% trans "Next of kin" %}</h2>

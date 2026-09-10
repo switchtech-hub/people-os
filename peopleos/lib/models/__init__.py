@@ -98,10 +98,28 @@ class FieldImmutabilityControlMixin(models.Model):
         abstract = True
 
     @classmethod
+    def _immutable_attnames(cls) -> dict[str, str]:
+        """Declared field name -> the attribute the value actually loads into.
+
+        For a plain field these are the same. For a foreign key they are not:
+        ``employer`` loads as ``employer_id``, so a mixin that stashed by the
+        declared name found nothing to compare and quietly protected nothing.
+        """
+        mapping = {}
+        for name in cls.immutable_fields:
+            try:
+                mapping[name] = cls._meta.get_field(name).attname  # type: ignore[attr-defined]
+            except Exception:  # pragma: no cover - a name that is not a field
+                mapping[name] = name
+        return mapping
+
+    @classmethod
     def from_db(cls, db, field_names, values):  # type: ignore[no-untyped-def]
         instance = super().from_db(db, field_names, values)
         instance._loaded_immutables = {
-            name: values[field_names.index(name)] for name in cls.immutable_fields if name in field_names
+            attname: values[field_names.index(attname)]
+            for attname in cls._immutable_attnames().values()
+            if attname in field_names
         }
         return instance
 
@@ -109,7 +127,7 @@ class FieldImmutabilityControlMixin(models.Model):
         loaded = getattr(self, "_loaded_immutables", None)
         if not loaded:
             return
-        changed = [name for name, was in loaded.items() if getattr(self, name, None) != was]
+        changed = [attname for attname, was in loaded.items() if getattr(self, attname, None) != was]
         if changed:
             raise ImmutableFieldError(
                 f"{type(self).__name__}: {', '.join(sorted(changed))} " f"cannot be changed after creation."
