@@ -1,0 +1,17 @@
+{% load i18n people_tags %}
+<ul class="list-unstyled {% if depth %}ms-4 ps-3 border-start{% endif %} mb-0">
+  {% for row in rows %}
+    <li class="py-1">
+      <a href="{% url 'people.PersonDetailView' row.person.pk %}">{{ row.person.display_name }}</a>
+      <span class="text-muted small">
+        · {{ row.entity.name }}{% if row.department %} · {{ row.department.name }}{% endif %}
+        {% if row.percentage != 100 %} · {{ row.percentage }}%{% endif %}
+      </span>
+      {% with kids=children|dict_get:row.person.pk %}
+        {% if kids and depth < 6 %}
+          {% include "people/_org_branch.html" with rows=kids children=children depth=depth|add:1 %}
+        {% endif %}
+      {% endwith %}
+    </li>
+  {% endfor %}
+</ul>

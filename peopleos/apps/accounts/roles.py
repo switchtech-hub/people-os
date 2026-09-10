@@ -48,6 +48,7 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         # Their own contract type and dates. Not view_salaryrecord: seeing your
         # own pay belongs with payslips in Stage 9, not on the staff record.
         "people.view_employment",
+        "people.view_assignment",
     ),
     TEAM_LEAD: (
         "accounts.access_application",
@@ -60,6 +61,7 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         # Contract type and dates for their own team. Deliberately NOT
         # view_salaryrecord: a team lead never sees what anyone is paid.
         "people.view_employment",
+        "people.view_assignment",
     ),
     HR: (
         "accounts.access_application",
@@ -95,6 +97,10 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "people.view_salaryrecord",
         "people.add_salaryrecord",
         "people.change_salaryrecord",
+        "people.view_assignment",
+        "people.add_assignment",
+        "people.change_assignment",
+        "people.view_dataquality",
     ),
     FINANCE: (
         "accounts.access_application",
@@ -104,6 +110,7 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         # details become reachable in Stage 9 through a payroll view.
         "people.view_employment",
         "people.view_salaryrecord",
+        "people.view_assignment",
     ),
     EXECUTIVE_DIRECTOR: (
         "accounts.access_application",
@@ -115,6 +122,8 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "people.view_contactdetail",
         "people.view_employment",
         "people.view_salaryrecord",
+        "people.view_assignment",
+        "people.view_dataquality",
     ),
 }
 

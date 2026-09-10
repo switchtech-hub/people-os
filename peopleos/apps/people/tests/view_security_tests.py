@@ -309,3 +309,42 @@ class TestEmploymentActions:
         for role in (roles.EMPLOYEE, roles.TEAM_LEAD, roles.FINANCE, roles.EXECUTIVE_DIRECTOR):
             client.force_login(UserFactory(role=role))
             assert client.get(url).status_code == 403, role
+
+
+class TestAssignmentAndStructureViews:
+    """Who may change where work goes, and who may read the structure."""
+
+    def test_only_hr_may_set_assignments(self, client):
+        person = PersonFactory()
+        url = reverse("people.SetAssignmentsView", kwargs={"pk": person.pk})
+
+        client.force_login(UserFactory(role=roles.HR))
+        assert client.get(url).status_code == 200
+
+        for role in (roles.EMPLOYEE, roles.TEAM_LEAD, roles.FINANCE, roles.EXECUTIVE_DIRECTOR):
+            client.force_login(UserFactory(role=role))
+            assert client.get(url).status_code == 403, role
+
+    @pytest.mark.parametrize(
+        "role", [roles.HR, roles.EXECUTIVE_DIRECTOR, roles.TEAM_LEAD, roles.FINANCE, roles.EMPLOYEE]
+    )
+    def test_everyone_signed_in_may_read_the_org_chart(self, client, role):
+        """The reporting structure is not a secret; it is how work is organised."""
+        client.force_login(UserFactory(role=role))
+        assert client.get(reverse("people.OrgChartView")).status_code == 200
+
+    def test_the_org_chart_is_closed_to_anonymous_visitors(self, client):
+        response = client.get(reverse("people.OrgChartView"))
+        assert response.status_code == 302
+        assert reverse("accounts.LoginView") in response.url
+
+    @pytest.mark.parametrize("role", [roles.HR, roles.EXECUTIVE_DIRECTOR])
+    def test_hr_and_the_executive_director_may_read_the_data_quality_report(self, client, role):
+        client.force_login(UserFactory(role=role))
+        assert client.get(reverse("people.DataQualityView")).status_code == 200
+
+    @pytest.mark.parametrize("role", [roles.EMPLOYEE, roles.TEAM_LEAD, roles.FINANCE])
+    def test_nobody_else_may(self, client, role):
+        """It reads across everyone's reporting lines, so it is its own permission."""
+        client.force_login(UserFactory(role=role))
+        assert client.get(reverse("people.DataQualityView")).status_code == 403

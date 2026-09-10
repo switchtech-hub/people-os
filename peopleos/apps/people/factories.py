@@ -13,6 +13,7 @@ from peopleos.apps.core.choices import NigerianState
 from peopleos.apps.core.models import Entity
 from peopleos.apps.people.choices import ContractType, Gender
 from peopleos.apps.people.models import (
+    Assignment,
     BankAccount,
     ContactDetail,
     Employment,
@@ -93,4 +94,14 @@ class SalaryRecordFactory(factory.django.DjangoModelFactory):
 
     employment = factory.SubFactory(EmploymentFactory)
     annual_gross = Decimal("6000000.00")
+    effective_from = dt.date(2026, 1, 1)
+
+
+class AssignmentFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = Assignment
+
+    person = factory.SubFactory(PersonFactory)
+    entity = factory.LazyFunction(lambda: Entity.objects.get(code="CISD"))
+    allocation_percentage = 100
     effective_from = dt.date(2026, 1, 1)

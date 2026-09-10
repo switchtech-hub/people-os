@@ -1,0 +1,20 @@
+{% extends "app_base.html" %}
+{% load i18n people_tags %}
+{% block title %}{% trans "Org chart" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "Org chart" %}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4">
+    <p class="text-muted small mb-3">
+      {% blocktrans trimmed count counter=total %}
+        {{ counter }} current assignment, drawn from the reporting line.
+      {% plural %}
+        {{ counter }} current assignments, drawn from the reporting line.
+      {% endblocktrans %}
+    </p>
+    {% if roots %}
+      {% include "people/_org_branch.html" with rows=roots children=children depth=0 %}
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "Nobody is assigned yet." %}</p>
+    {% endif %}
+  </div>
+{% endblock %}

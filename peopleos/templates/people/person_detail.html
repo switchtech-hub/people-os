@@ -66,6 +66,46 @@ permission. A team lead reaches a colleague's page and sees the first card only.
   </div>
 {% endif %}
 
+{% if perms.people.view_assignment %}
+  <div class="card bg-white p-4 mb-3">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+      <h2 class="h6 mb-0">{% trans "Assignments" %}</h2>
+      {% if perms.people.add_assignment %}
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'people.SetAssignmentsView' person.pk %}">
+          {% trans "Set assignments" %}
+        </a>
+      {% endif %}
+    </div>
+    {% for assignment in assignments %}
+      <div class="small py-1">
+        <strong>{{ assignment.entity.name }}</strong>
+        {% if assignment.department %} · {{ assignment.department.name }}{% endif %}
+        · {{ assignment.allocation_percentage }}%
+        {% if assignment.reports_to %}
+          · {% trans "reports to" %}
+          <a href="{% url 'people.PersonDetailView' assignment.reports_to.pk %}">{{ assignment.reports_to.display_name }}</a>
+        {% else %}
+          · <span class="badge text-bg-warning">{% trans "no reporting line" %}</span>
+        {% endif %}
+        <span class="text-muted"> · {% trans "from" %} {{ assignment.effective_from|date:"j M Y" }}</span>
+      </div>
+    {% empty %}
+      <p class="text-muted small mb-0">{% trans "Not assigned anywhere." %}</p>
+    {% endfor %}
+
+    {% if direct_reports %}
+      <div class="border-top mt-3 pt-3">
+        <h3 class="h6 mb-2">{% trans "Direct reports" %} ({{ direct_reports|length }})</h3>
+        {% for report in direct_reports %}
+          <div class="small">
+            <a href="{% url 'people.PersonDetailView' report.pk %}">{{ report.display_name }}</a>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+{% endif %}
+
 {% if perms.people.view_employment %}
   <div class="card bg-white p-4 mb-3">
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">

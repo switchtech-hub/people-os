@@ -5,7 +5,7 @@ from typing import Any
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
-from peopleos.apps.core.models import Entity
+from peopleos.apps.core.models import Department, Entity
 from peopleos.apps.people.choices import ContractType
 from peopleos.apps.people.models import Person
 
@@ -66,4 +66,49 @@ class ChangeSalaryForm(BootstrapFormMixin, forms.Form):
         widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
         label=_("effective from"),
         help_text=_("The record it replaces is closed the day before this date."),
+    )
+
+
+class AssignmentAllocationForm(BootstrapFormMixin, forms.Form):
+    """One share of somebody's time. Used in a formset; the sum rule lives there."""
+
+    entity = forms.ModelChoiceField(queryset=Entity.objects.none(), label=_("entity"))
+    department = forms.ModelChoiceField(queryset=Department.objects.none(), required=False, label=_("department"))
+    reports_to = forms.ModelChoiceField(queryset=Person.objects.none(), required=False, label=_("reports to"))
+    percentage = forms.IntegerField(min_value=1, max_value=100, initial=100, label=_("allocation %"))
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["entity"].queryset = Entity.objects.active()
+        self.fields["department"].queryset = Department.objects.filter(is_active=True)
+        self.fields["reports_to"].queryset = Person.objects.active().order_by("legal_name")
+
+
+class BaseAllocationFormSet(forms.BaseFormSet):
+    """Enforces the rule that is about the set rather than any one row."""
+
+    def clean(self) -> None:
+        super().clean()
+        if any(self.errors):
+            return
+        rows = [f.cleaned_data for f in self.forms if f.cleaned_data and not f.cleaned_data.get("DELETE")]
+        if not rows:
+            raise forms.ValidationError(_("Give at least one assignment."))
+        total = sum(row["percentage"] for row in rows)
+        if total != 100:
+            raise forms.ValidationError(
+                _("Assignments must total 100%%. These come to %(total)s%%.") % {"total": total}
+            )
+
+
+AllocationFormSet = forms.formset_factory(
+    AssignmentAllocationForm, formset=BaseAllocationFormSet, extra=2, max_num=5, validate_max=True
+)
+
+
+class AssignmentDateForm(BootstrapFormMixin, forms.Form):
+    effective_from = forms.DateField(
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        label=_("effective from"),
+        help_text=_("Assignments in force are closed the day before this date."),
     )

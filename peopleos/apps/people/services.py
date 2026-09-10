@@ -16,7 +16,7 @@ from django.db import transaction
 from django.utils.translation import gettext_lazy as _
 
 from peopleos.apps.core.models import Entity
-from peopleos.apps.people.models import Employment, Person, SalaryRecord
+from peopleos.apps.people.models import Assignment, Employment, Person, SalaryRecord
 
 
 @transaction.atomic
@@ -121,3 +121,201 @@ def change_salary(*, employment: Employment, annual_gross: Decimal, effective_fr
         current.superseded_by = replacement
         current.save()
     return replacement
+
+
+@transaction.atomic
+def set_assignments(*, person: Person, allocations: list[dict], effective_from: dt.date) -> list[Assignment]:
+    """Replace where a person's work goes, as one operation.
+
+    Allocations are set as a whole rather than added one at a time, because the
+    rule that matters is about the set: concurrent shares must total 100. Adding
+    a second assignment without adjusting the first would leave a person at 160%
+    of themselves, and the moment that becomes possible is the moment it starts
+    happening in an import.
+
+    Each entry is ``{"entity": ..., "percentage": int, "department": ...,
+    "reports_to": ...}``. The assignments in force are closed the day before the
+    new ones begin, so no date falls in both or in neither.
+    """
+    if not allocations:
+        raise ValidationError(_("Give at least one assignment."), code="no_allocations")
+
+    total = sum(int(a["percentage"]) for a in allocations)
+    if total != 100:
+        raise ValidationError(
+            _("Assignments must total 100%%. These come to %(total)s%%.") % {"total": total},
+            code="allocations_not_100",
+        )
+
+    entities = [a["entity"] for a in allocations]
+    if len(set(e.pk for e in entities)) != len(entities):
+        raise ValidationError(
+            _("The same entity appears twice. Combine them into one share."),
+            code="duplicate_entity",
+        )
+
+    for allocation in allocations:
+        reports_to = allocation.get("reports_to")
+        if reports_to is not None and reports_to.pk == person.pk:
+            raise ValidationError(_("Somebody cannot report to themselves."), code="self_reporting")
+
+    current = list(person.assignments.current())
+    for assignment in current:
+        if effective_from <= assignment.effective_from:
+            raise ValidationError(
+                _("New assignments must start after the ones they replace (%(date)s).")
+                % {"date": assignment.effective_from},
+                code="not_after_current",
+            )
+
+    for assignment in current:
+        assignment.effective_to = effective_from - dt.timedelta(days=1)
+        assignment.save()
+
+    return [
+        Assignment.objects.create(
+            person=person,
+            entity=allocation["entity"],
+            department=allocation.get("department"),
+            reports_to=allocation.get("reports_to"),
+            allocation_percentage=int(allocation["percentage"]),
+            effective_from=effective_from,
+        )
+        for allocation in allocations
+    ]
+
+
+def org_chart_rows(*, when: dt.date | None = None) -> list[dict]:
+    """Every current assignment, flat, with its reporting line resolved.
+
+    Returned flat and assembled into a tree by the caller so that the whole
+    chart costs a fixed number of queries however deep it goes. Walking the
+    reporting line in the database would cost one query per level, and the point
+    of an org chart is that you do not know the depth in advance.
+    """
+    when = when or dt.date.today()
+    assignments = (
+        Assignment.objects.as_of(when)
+        .select_related("person", "entity", "department", "reports_to")
+        .order_by("person__legal_name")
+    )
+    return [
+        {
+            "person": assignment.person,
+            "entity": assignment.entity,
+            "department": assignment.department,
+            "reports_to": assignment.reports_to,
+            "percentage": assignment.allocation_percentage,
+        }
+        for assignment in assignments
+    ]
+
+
+#: How many direct reports is worth flagging. Six is not wrong - one lead on the
+#: current roster has six, three of them interns - but it is worth seeing.
+SPAN_OF_CONTROL_LIMIT = 5
+
+
+def _exception(kind: str, label, person: Person, detail) -> dict:
+    return {"kind": kind, "label": label, "person": person, "detail": detail}
+
+
+def _missing_reporting_lines(rows: list[dict]) -> list[dict]:
+    return [
+        _exception(
+            "no_reporting_line",
+            _("No reporting line recorded"),
+            row["person"],
+            _("Assigned to %(entity)s with nobody to report to.") % {"entity": row["entity"]},
+        )
+        for row in rows
+        if row["reports_to"] is None
+    ]
+
+
+def _cross_entity_reporting(rows: list[dict], when: dt.date) -> list[dict]:
+    found = []
+    for row in rows:
+        supervisor = row["reports_to"]
+        if supervisor is None:
+            continue
+        supervisor_entities = {a.entity_id for a in supervisor.assignments.as_of(when)}
+        if supervisor_entities and row["entity"].pk not in supervisor_entities:
+            found.append(
+                _exception(
+                    "cross_entity_reporting",
+                    _("Reports across an entity boundary"),
+                    row["person"],
+                    _("Assigned to %(entity)s but reports to %(supervisor)s, who is not.")
+                    % {"entity": row["entity"], "supervisor": supervisor},
+                )
+            )
+    return found
+
+
+def _wide_spans_of_control(rows: list[dict]) -> list[dict]:
+    counts: dict = {}
+    for row in rows:
+        if row["reports_to"] is not None:
+            counts[row["reports_to"]] = counts.get(row["reports_to"], 0) + 1
+    return [
+        _exception(
+            "wide_span_of_control",
+            _("More than %(limit)s direct reports") % {"limit": SPAN_OF_CONTROL_LIMIT},
+            supervisor,
+            _("%(count)s people report to them.") % {"count": count},
+        )
+        for supervisor, count in counts.items()
+        if count > SPAN_OF_CONTROL_LIMIT
+    ]
+
+
+def _unassigned_people(when: dt.date) -> list[dict]:
+    return [
+        _exception(
+            "unassigned",
+            _("Not assigned anywhere"),
+            person,
+            _("On the register with no current assignment."),
+        )
+        for person in Person.objects.active()
+        if not person.assignments.as_of(when).exists()
+    ]
+
+
+def _allocations_not_totalling_100(rows: list[dict]) -> list[dict]:
+    totals: dict = {}
+    for row in rows:
+        totals[row["person"]] = totals.get(row["person"], 0) + row["percentage"]
+    return [
+        _exception(
+            "allocation_not_100",
+            _("Allocation does not total 100%"),
+            person,
+            _("Currently %(total)s%%.") % {"total": total},
+        )
+        for person, total in totals.items()
+        if total != 100
+    ]
+
+
+def data_quality_exceptions(*, when: dt.date | None = None) -> list[dict]:
+    """Things about the reporting structure that somebody should have decided.
+
+    None of these is an error. They are the shape of a group that grew quickly,
+    and the point of surfacing them is that a system storing a supervisor as a
+    name never could.
+
+    Same-grade supervision is missing from this list because grades arrive with
+    the cadre framework in Stage 8. It is the one exception in the roadmap's
+    list that cannot be computed yet.
+    """
+    when = when or dt.date.today()
+    rows = org_chart_rows(when=when)
+    return [
+        *_missing_reporting_lines(rows),
+        *_cross_entity_reporting(rows, when),
+        *_wide_spans_of_control(rows),
+        *_unassigned_people(when),
+        *_allocations_not_totalling_100(rows),
+    ]

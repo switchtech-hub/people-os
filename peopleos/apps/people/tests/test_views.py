@@ -153,9 +153,23 @@ class TestNavigation:
     def test_people_appears_in_the_sidebar_for_someone_who_may_see_it(self, client):
         client.force_login(UserFactory(role=roles.HR))
         body = client.get(reverse("core.HomeView")).content.decode()
-        assert reverse("people.PersonListView") in body
+        assert f'href="{reverse("people.PersonListView")}"' in body
 
-    def test_it_does_not_appear_for_finance(self, client):
+    def test_the_register_does_not_appear_for_finance(self, client):
+        """Matched on the exact href: /people/ is a prefix of /people/org-chart/,
+        which Finance may see, so a substring check would pass by accident."""
         client.force_login(UserFactory(role=roles.FINANCE))
         body = client.get(reverse("core.HomeView")).content.decode()
-        assert reverse("people.PersonListView") not in body
+        assert f'href="{reverse("people.PersonListView")}"' not in body
+
+    def test_the_reporting_structure_report_is_only_offered_to_hr_and_the_ed(self, client):
+        for role, expected in (
+            (roles.HR, True),
+            (roles.EXECUTIVE_DIRECTOR, True),
+            (roles.FINANCE, False),
+            (roles.TEAM_LEAD, False),
+            (roles.EMPLOYEE, False),
+        ):
+            client.force_login(UserFactory(role=role))
+            body = client.get(reverse("core.HomeView")).content.decode()
+            assert (f'href="{reverse("people.DataQualityView")}"' in body) is expected, role
