@@ -1,0 +1,22 @@
+# Anything not needed to run the app, and anything that must never leave
+# this machine. roster-data holds real staff personal data.
+.git
+.github
+.venv
+venv
+roster-data
+private-media
+staticfiles
+*.sqlite3
+.env
+.env.*
+__pycache__
+**/__pycache__
+*.py[cod]
+.pytest_cache
+.coverage
+htmlcov
+docs
+scripts
+.secrets.baseline
+.pre-commit-config.yaml

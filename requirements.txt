@@ -1,7 +1,0 @@
-# Railway and anything else that expects the conventional filename.
-#
-# The pinned lists live in requirements/, one per environment. This file
-# exists so a platform that looks for requirements.txt at the root finds
-# the runtime set rather than finding nothing, installing nothing, and
-# crash-looping on "No module named 'django'".
--r requirements/common.pip

@@ -18,8 +18,8 @@ somebody debugging Bootstrap itself - so the comment points at nothing.
 
 That is not cosmetic. `CompressedManifestStaticFilesStorage` resolves every reference
 inside a CSS file and raises `MissingFileError` when one is missing, so `collectstatic`
-fails and the deployment never starts. It does not show up locally, where static files
-are served unhashed.
+fails and the image never builds. It does not show up locally, where static files are
+served unhashed.
 
 **When you upgrade Bootstrap, strip both comments again**, or commit the `.map` files
 alongside. Either is fine; a dangling reference is not.
