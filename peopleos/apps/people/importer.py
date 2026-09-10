@@ -107,6 +107,8 @@ class _Context:
     contract_types: set
     duplicate_emails: set
     duplicate_names: set
+    names_by_email: dict
+    assignments_by_email: dict
     known_emails: set
     employers_by_person: dict
     employers_by_name: dict
@@ -127,6 +129,12 @@ def _build_context(rows: list[dict]) -> _Context:
     # two employers, without a word.
     employers_by_name: dict[str, set[str]] = defaultdict(set)
     emails_by_name: dict[str, set[str]] = defaultdict(set)
+    # One address can legitimately appear on several rows - that is how the
+    # workbook expresses a person split across entities - so what matters is
+    # not how often it appears but whether those rows agree about who they are
+    # and which entity the work is for.
+    names_by_email: dict[str, set[str]] = defaultdict(set)
+    assignments_by_email: Counter = Counter()
 
     for row in rows:
         key = row.get("email", "").lower() or row.get("legal_name", "").lower()
@@ -138,6 +146,11 @@ def _build_context(rows: list[dict]) -> _Context:
                 employers_by_name[name].add(employer)
         if name and row.get("email"):
             emails_by_name[name].add(row["email"].lower())
+        email = row.get("email", "").lower()
+        if email:
+            if name:
+                names_by_email[email].add(name)
+            assignments_by_email[(email, row.get("assignment_entity_code", "").upper())] += 1
         try:
             allocation_by_person[key] += int(row.get("allocation_percentage") or 100)
         except ValueError:
@@ -149,6 +162,8 @@ def _build_context(rows: list[dict]) -> _Context:
         states=dict(NigerianState.choices),
         contract_types={c.value for c in ContractType},
         duplicate_emails={e for e, n in Counter(emails).items() if n > 1},
+        names_by_email=names_by_email,
+        assignments_by_email=assignments_by_email,
         duplicate_names={n for n, c in Counter(names).items() if c > 1},
         known_emails=set(emails),
         employers_by_person=employers_by_person,
@@ -159,12 +174,41 @@ def _build_context(rows: list[dict]) -> _Context:
 
 
 def _check_identity(row: dict, ctx: _Context, add) -> None:
+    """Who this row is about, and whether the file agrees with itself.
+
+    An address on more than one row is not by itself a duplicate. Somebody
+    working across two entities gets a row per entity - that is what the
+    allocation column is for - and treating the second row as a duplicate
+    would refuse to import the split working arrangement the register exists
+    to record. Two rows conflict only if they disagree about the person's
+    name, or if they claim the same entity twice.
+    """
     if not row.get("legal_name"):
         add(BLOCKER, "no_name", "The row has no legal name.")
-    if row.get("email", "").lower() in ctx.duplicate_emails:
-        add(BLOCKER, "duplicate_email", f"{row['email']} appears on more than one row.")
-    elif row.get("legal_name", "").lower() in ctx.duplicate_names and not row.get("email"):
-        add(BLOCKER, "duplicate_name", "The same name appears twice with no email to tell them apart.")
+
+    email = row.get("email", "").lower()
+    if not email:
+        if row.get("legal_name", "").lower() in ctx.duplicate_names:
+            add(BLOCKER, "duplicate_name", "The same name appears twice with no email to tell them apart.")
+        return
+
+    if email not in ctx.duplicate_emails:
+        return
+
+    if len(ctx.names_by_email.get(email, set())) > 1:
+        add(
+            BLOCKER,
+            "one_address_two_names",
+            f"{row['email']} is used by "
+            + " and ".join(sorted(n.title() for n in ctx.names_by_email[email]))
+            + ". One address cannot stand for two people.",
+        )
+    elif ctx.assignments_by_email[(email, row.get("assignment_entity_code", "").upper())] > 1:
+        add(
+            BLOCKER,
+            "duplicate_row",
+            f"{row['email']} is recorded twice against the same entity. One of these rows is a copy.",
+        )
 
 
 def _check_employer(row: dict, ctx: _Context, add) -> None:

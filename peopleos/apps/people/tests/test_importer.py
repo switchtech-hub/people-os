@@ -93,8 +93,30 @@ class TestWhatItRefusesToImport:
     def test_a_row_with_no_name(self, tmp_path):
         assert "no_name" in _codes([_row(legal_name="")])
 
-    def test_the_same_email_twice(self):
-        assert "duplicate_email" in _codes([_row(), _row(legal_name="Someone Else")])
+    def test_one_address_used_by_two_people(self):
+        assert "one_address_two_names" in _codes([_row(), _row(legal_name="Someone Else")])
+
+    def test_a_person_with_no_email_and_a_name_of_their_own_is_fine(self):
+        """Three people on the roster have no address yet. That is not an error."""
+        codes = _codes([_row(email="", reports_to_email="", state_of_residence="FC")])
+        assert codes == {"no_reporting_line"}
+
+    def test_the_same_row_twice_is_a_copy(self):
+        """Same address, same entity. One of them is a paste, not a second job."""
+        assert "duplicate_row" in _codes([_row(), _row()])
+
+    def test_one_person_across_two_entities_is_not_a_duplicate(self):
+        """The central case the allocation workbook exists to express.
+
+        A shared services person is on two rows, one per entity, with the
+        split in the allocation column. Refusing the second row as a duplicate
+        would drop exactly the arrangement the register is meant to record.
+        """
+        rows = [
+            _row(assignment_entity_code="CISD", allocation_percentage="60", reports_to_email=""),
+            _row(assignment_entity_code="SW", allocation_percentage="40", reports_to_email=""),
+        ]
+        assert _codes(rows, importer.BLOCKER) == set()
 
     def test_one_person_under_two_employers(self):
         rows = [_row(), _row(employer_code="GX", assignment_entity_code="GX")]
@@ -313,3 +335,36 @@ class TestTheRemainingRules:
 
         person = Person.objects.get(legal_name="Twice Listed")
         assert person.assignments.current().get().reports_to is None
+
+    def test_a_person_split_across_entities_gets_one_employment_and_two_assignments(self):
+        """One human, one payslip, two places the work lands.
+
+        The employment is what Finance pays; the assignments are what the org
+        chart shows. Creating two employments here would put the same person
+        on two payrolls.
+        """
+        rows = [
+            _row(
+                legal_name="Shared Services",
+                email="shared@example.test",
+                employer_code="CISD",
+                assignment_entity_code="CISD",
+                allocation_percentage="60",
+                reports_to_email="",
+            ),
+            _row(
+                legal_name="Shared Services",
+                email="shared@example.test",
+                employer_code="CISD",
+                assignment_entity_code="SW",
+                allocation_percentage="40",
+                reports_to_email="",
+            ),
+        ]
+        result = importer.run_import(rows, apply=True)
+
+        person = Person.objects.get(legal_name="Shared Services")
+        assert result.people_created == 1
+        assert person.employments.count() == 1
+        assert sorted(a.allocation_percentage for a in person.assignments.current()) == [40, 60]
+        assert {a.entity.code for a in person.assignments.current()} == {"CISD", "SW"}
