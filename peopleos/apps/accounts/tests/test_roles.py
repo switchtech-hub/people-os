@@ -66,6 +66,19 @@ class TestSyncRoles:
     def test_the_groups_exist_after_migrate_without_anyone_running_a_command(self):
         assert set(Group.objects.values_list("name", flat=True)) >= set(roles.ALL_ROLES)
 
+    def test_every_role_ends_up_holding_exactly_what_the_table_names(self):
+        """The receiver tolerates permissions that do not exist yet, because it
+        cannot know INSTALLED_APPS order. This is where that tolerance is paid
+        for: after migrations, nothing may be missing and nothing extra may
+        remain. A typo in the table fails here rather than passing silently.
+        """
+        for role, expected in roles.ROLE_PERMISSIONS.items():
+            held = {
+                f"{p.content_type.app_label}.{p.codename}"
+                for p in Group.objects.get(name=role).permissions.select_related("content_type")
+            }
+            assert held == set(expected), f"{role} does not match the table"
+
     def test_running_it_twice_changes_nothing(self):
         first = roles.sync_roles()
         before = {g.name: set(g.permissions.values_list("pk", flat=True)) for g in Group.objects.all()}

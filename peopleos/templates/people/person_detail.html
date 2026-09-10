@@ -1,0 +1,83 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{{ person.display_name }} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{{ person.display_name }}{% endblock %}
+{% block content %}
+
+{% comment %}
+Which record you may open is scope. Which sections of it you may read is
+permission. A team lead reaches a colleague's page and sees the first card only.
+{% endcomment %}
+
+<div class="d-flex justify-content-end mb-3 gap-2">
+  {% if perms.people.change_person %}
+    <a class="btn btn-sm btn-outline-secondary" href="{% url 'people.PersonUpdateView' person.pk %}">{% trans "Edit" %}</a>
+  {% endif %}
+  {% if perms.accounts.view_accesslog %}
+    <a class="btn btn-sm btn-outline-secondary"
+       href="{% url 'accounts.AccessLogListView' %}?type=people.person&amp;id={{ person.pk }}">
+      {% trans "Who has seen this" %}
+    </a>
+  {% endif %}
+</div>
+
+<div class="card bg-white p-4 mb-3">
+  <h2 class="h6 mb-3">{% trans "Who they are" %}</h2>
+  <dl class="row mb-0 small">
+    <dt class="col-sm-4 text-muted fw-normal">{% trans "Legal name" %}</dt><dd class="col-sm-8">{{ person.legal_name }}</dd>
+    <dt class="col-sm-4 text-muted fw-normal">{% trans "Preferred name" %}</dt><dd class="col-sm-8">{{ person.preferred_name|default:"—" }}</dd>
+    <dt class="col-sm-4 text-muted fw-normal">{% trans "Gender" %}</dt><dd class="col-sm-8">{{ person.get_gender_display }}</dd>
+    <dt class="col-sm-4 text-muted fw-normal">{% trans "On the register" %}</dt><dd class="col-sm-8">{{ person.is_active|yesno:_("yes,no") }}</dd>
+  </dl>
+</div>
+
+{% if perms.people.view_contactdetail %}
+  <div class="card bg-white p-4 mb-3">
+    <h2 class="h6 mb-3">{% trans "Contact" %}</h2>
+    {% with contact=person.contact_detail %}
+      <dl class="row mb-0 small">
+        <dt class="col-sm-4 text-muted fw-normal">{% trans "Personal email" %}</dt><dd class="col-sm-8">{{ contact.personal_email|default:"—" }}</dd>
+        <dt class="col-sm-4 text-muted fw-normal">{% trans "Phone" %}</dt><dd class="col-sm-8">{{ contact.phone|default:"—" }}</dd>
+        <dt class="col-sm-4 text-muted fw-normal">{% trans "Address" %}</dt><dd class="col-sm-8">{{ contact.residential_address|default:"—"|linebreaksbr }}</dd>
+      </dl>
+    {% endwith %}
+  </div>
+{% endif %}
+
+{% if perms.people.view_statutoryidentity %}
+  <div class="card bg-white p-4 mb-3">
+    <h2 class="h6 mb-3">{% trans "Statutory" %}</h2>
+    {% with identity=person.statutory_identity %}
+      <dl class="row mb-0 small">
+        <dt class="col-sm-4 text-muted fw-normal">{% trans "NIN" %}</dt><dd class="col-sm-8">{{ identity.nin|default:"—" }}</dd>
+        <dt class="col-sm-4 text-muted fw-normal">{% trans "TIN" %}</dt><dd class="col-sm-8">{{ identity.tin|default:"—" }}</dd>
+        <dt class="col-sm-4 text-muted fw-normal">{% trans "State of residence" %}</dt>
+        <dd class="col-sm-8">
+          {{ identity.get_state_of_residence_display|default:"—" }}
+          {% if not identity.state_of_residence %}
+            <span class="badge text-bg-warning ms-1">{% trans "needed for PAYE" %}</span>
+          {% endif %}
+        </dd>
+        <dt class="col-sm-4 text-muted fw-normal">{% trans "Pension (PFA / RSA)" %}</dt>
+        <dd class="col-sm-8">{{ identity.pfa_name|default:"—" }} {{ identity.rsa_pin }}</dd>
+        <dt class="col-sm-4 text-muted fw-normal">{% trans "NHF" %}</dt><dd class="col-sm-8">{{ identity.nhf_number|default:"—" }}</dd>
+      </dl>
+    {% endwith %}
+  </div>
+{% endif %}
+
+{% if perms.people.view_nextofkin %}
+  <div class="card bg-white p-4">
+    <h2 class="h6 mb-3">{% trans "Next of kin" %}</h2>
+    {% for kin in next_of_kin %}
+      <div class="small mb-2">
+        <strong>{{ kin.full_name }}</strong> · {{ kin.relationship }} · {{ kin.phone }}
+        {% if kin.is_primary %}<span class="badge text-bg-light ms-1">{% trans "primary" %}</span>{% endif %}
+      </div>
+    {% empty %}
+      <p class="text-muted small mb-0">{% trans "Nobody recorded." %}</p>
+    {% endfor %}
+  </div>
+{% endif %}
+
+{% endblock %}

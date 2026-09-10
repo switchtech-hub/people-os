@@ -13,6 +13,27 @@ Format:
 
 ---
 
+## 2026-09-10 — The person register (Festus Oyebami)
+
+- `people/0001_initial.py` — five new tables: `Person`, and four that hang off it.
+- **`Person` holds only what everyone with access to the register may see** — legal name,
+  preferred name, date of birth, gender. Legal name is kept alongside a preferred name
+  because contracts and statutory returns need the name on the documents.
+- **`StatutoryIdentity`** (1:1) — NIN, TIN, state of residence, PFA and RSA PIN, NHF number.
+  NIN and TIN are unique *where present*, via constraints conditioned on non-blank, so the
+  many records that have neither yet do not collide.
+- **`BankAccount`** (1:1) is separate from `StatutoryIdentity` because different people need
+  each. Finance runs payroll and must see an account number; it is deliberately excluded
+  from personal files.
+- **`ContactDetail`** (1:1) and **`NextOfKin`** (many) complete the record.
+- Splitting the sensitive parts into their own models is what makes "a team lead sees the
+  person but not their identity numbers" one absent row in the permission table rather than
+  field-level logic in every template.
+- `state_of_residence` is a controlled list of the 36 states plus the FCT. It is not
+  decoration: PAYE is remitted to the internal revenue service of the state the employee
+  lives in, not the one the employer is registered in.
+- Backwards compatible: yes. New tables only.
+
 ## 2026-09-10 — `AccessLog` (Festus Oyebami)
 
 - `accounts/0004_accesslog.py` — records who *read* a sensitive record, as distinct from the
