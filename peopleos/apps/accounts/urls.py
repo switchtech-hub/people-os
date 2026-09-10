@@ -3,6 +3,7 @@ from django.urls import path
 from peopleos.apps.accounts import views
 
 urlpatterns = [
+    path("access-log/", views.AccessLogListView.as_view(), name="accounts.AccessLogListView"),
     path("login/", views.LoginView.as_view(), name="accounts.LoginView"),
     path("logout/", views.LogoutView.as_view(), name="accounts.LogoutView"),
     path("locked-out/", views.LockedOutView.as_view(), name="accounts.LockedOutView"),

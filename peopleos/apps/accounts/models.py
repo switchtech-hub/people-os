@@ -20,6 +20,10 @@ from django.utils.translation import gettext_lazy as _
 from peopleos.lib.models import ProjectBaseModel
 
 
+class AppendOnlyError(Exception):
+    """Raised on any attempt to change or remove a write-once record."""
+
+
 class UserManager(BaseUserManager):
     """Manager for a user identified by email rather than a username."""
 
@@ -168,3 +172,67 @@ class EntityMembership(ProjectBaseModel):
 
     def __str__(self) -> str:
         return f"{self.user} \u2192 {self.entity}"
+
+
+class AccessLogQuerySet(models.QuerySet):
+    def for_object(self, obj) -> "AccessLogQuerySet":
+        """Every recorded read of one particular record."""
+        from django.contrib.contenttypes.models import ContentType
+
+        return self.filter(content_type=ContentType.objects.get_for_model(obj), object_id=obj.pk)
+
+
+class AccessLog(ProjectBaseModel):
+    """Who read a sensitive record, and when.
+
+    Distinct from the change audit that every model gets from
+    ``ProjectBaseModel``. That records who *wrote*; this records who *looked*.
+    Only the second one can answer an employee asking who has been through
+    their file, and it does not come for free.
+
+    **Append-only.** A row is written once and never edited or removed - an
+    audit trail that can be quietly tidied is not an audit trail. Enforced on
+    the model rather than only in the admin, so no code path can do it either.
+    """
+
+    user = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.PROTECT,
+        related_name="access_log_entries",
+        verbose_name=_("read by"),
+    )
+    content_type = models.ForeignKey(
+        "contenttypes.ContentType",
+        on_delete=models.PROTECT,
+        related_name="+",
+        verbose_name=_("record type"),
+    )
+    object_id = models.UUIDField(verbose_name=_("record"))
+    view_name = models.CharField(max_length=200, verbose_name=_("view"))
+    path = models.CharField(max_length=255, blank=True, verbose_name=_("path"))
+    ip_address = models.GenericIPAddressField(null=True, blank=True, verbose_name=_("IP address"))
+
+    objects = AccessLogQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = _("access log entry")
+        verbose_name_plural = _("access log")
+        ordering = ["-created_date"]
+        indexes = [
+            models.Index(fields=["content_type", "object_id"], name="accesslog_object_idx"),
+            models.Index(fields=["-created_date"], name="accesslog_recent_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user} read {self.content_type} {self.object_id}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            raise AppendOnlyError("Access log entries cannot be modified once written.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> None:
+        raise AppendOnlyError("Access log entries cannot be deleted.")
+
+    def can_be_deleted(self) -> bool:
+        return False

@@ -13,6 +13,22 @@ Format:
 
 ---
 
+## 2026-09-10 — `AccessLog` (Festus Oyebami)
+
+- `accounts/0004_accesslog.py` — records who *read* a sensitive record, as distinct from the
+  change audit every model already inherits, which records who *wrote*. Only the former can
+  answer an employee asking who has been through their file.
+- Columns: reader, content type, object id, view name, path, IP address. The timestamp is the
+  inherited `created_date`. Two indexes: (content_type, object_id) for "who has seen this
+  record", and descending created_date for the recent-first list.
+- **Append-only.** `save()` refuses to update an existing row and `delete()` refuses outright,
+  enforced on the model rather than only in the admin, so no code path can tidy the trail.
+  The admin additionally declines add, change and delete.
+- `SensitiveReadLogMixin` moved from `peopleos/lib/views.py` to
+  `peopleos/apps/accounts/mixins.py`: it writes to an app model, and `lib` is shared
+  infrastructure that apps depend on rather than the reverse.
+- Backwards compatible: yes. One new table.
+
 ## 2026-09-10 — `EntityMembership`, and the role groups (Festus Oyebami)
 
 - `accounts/0003_entitymembership.py` — one new table recording which entities a user may

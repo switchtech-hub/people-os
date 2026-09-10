@@ -10,7 +10,7 @@ from django.views.generic import DetailView, ListView
 import pytest
 
 from peopleos.lib.tests.support.models import ScopedThing
-from peopleos.lib.views import EntityScopedMixin, HealthCheckView, SensitiveReadLogMixin
+from peopleos.lib.views import EntityScopedMixin, HealthCheckView
 
 pytestmark = pytest.mark.django_db
 
@@ -26,10 +26,6 @@ class ScopedListView(EntityScopedMixin, ListView):
 class ScopedDetailView(EntityScopedMixin, DetailView):
     model = ScopedThing
     entity_lookup = "entity"
-
-
-class LoggedDetailView(SensitiveReadLogMixin, DetailView):
-    model = ScopedThing
 
 
 def _request(user):
@@ -102,16 +98,4 @@ class TestEntityScoping:
             view.get_object(queryset=ScopedThing.objects.all())
 
 
-class TestSensitiveReadLogging:
-    def test_reading_a_record_emits_one_log_line_with_ids_only(self, user, caplog):
-        thing = ScopedThing.objects.create(entity=ENTITY_A, name="payslip")
-        view = _view(LoggedDetailView, user, pk=thing.pk)
-
-        with caplog.at_level("INFO", logger="peopleos.lib.views"):
-            assert view.get_object() == thing
-
-        records = [r for r in caplog.records if "sensitive read" in r.getMessage()]
-        assert len(records) == 1
-        message = records[0].getMessage()
-        assert str(thing.pk) in message
-        assert "payslip" not in message  # ids, never content
+# Sensitive-read logging moved with the mixin to apps/accounts in Step 1.4.

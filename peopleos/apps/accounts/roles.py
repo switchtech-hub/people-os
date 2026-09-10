@@ -45,6 +45,7 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
     ),
     HR: (
         "accounts.access_application",
+        "accounts.view_accesslog",
         "accounts.view_user",
         "accounts.add_user",
         "accounts.change_user",
@@ -62,6 +63,7 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
     ),
     EXECUTIVE_DIRECTOR: (
         "accounts.access_application",
+        "accounts.view_accesslog",
         "core.view_entity",
         "core.view_department",
         "core.view_location",

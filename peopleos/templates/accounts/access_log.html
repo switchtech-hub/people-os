@@ -1,0 +1,51 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Access log" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "Access log" %}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4">
+    <p class="text-muted small mb-3">
+      {% if filtered %}
+        {% trans "Every recorded read of this one record." %}
+      {% else %}
+        {% trans "Every recorded read of a sensitive record, most recent first." %}
+      {% endif %}
+    </p>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th>{% trans "When" %}</th>
+            <th>{% trans "Read by" %}</th>
+            <th>{% trans "Record" %}</th>
+            <th>{% trans "From" %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for entry in entries %}
+            <tr>
+              <td class="small">{{ entry.created_date|date:"j M Y, H:i" }}</td>
+              <td class="small">{{ entry.user.full_name|default:entry.user.email }}</td>
+              <td class="small">{{ entry.content_type }} · {{ entry.object_id }}</td>
+              <td class="small text-muted">{{ entry.ip_address|default:"—" }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4" class="text-muted small">{% trans "Nothing recorded yet." %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if is_paginated %}
+      <nav class="mt-3">
+        <span class="small text-muted">
+          {% blocktrans trimmed with num=page_obj.number total=paginator.num_pages %}
+            Page {{ num }} of {{ total }}
+          {% endblocktrans %}
+        </span>
+        {% if page_obj.has_next %}
+          <a class="small ms-2" href="?page={{ page_obj.next_page_number }}">{% trans "Next" %}</a>
+        {% endif %}
+      </nav>
+    {% endif %}
+  </div>
+{% endblock %}
