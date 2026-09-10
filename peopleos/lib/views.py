@@ -83,28 +83,5 @@ class EntityScopedMixin:
             raise Http404("No such record, or it belongs to another entity.")
 
 
-class SensitiveReadLogMixin:
-    """Record that a sensitive record was read.
-
-    Mixed into views that expose salary, disciplinary cases or full personal records.
-    When an employee asks who has looked at their file, this is the answer.
-
-    Stage 0 writes to the application log. **Stage 1.4 replaces the sink with the
-    ``AccessLog`` model** - override :meth:`record_sensitive_read` there rather than
-    changing every view.
-    """
-
-    def record_sensitive_read(self, obj: Any) -> None:
-        user = getattr(self.request, "user", None)  # type: ignore[attr-defined]
-        logger.info(
-            "sensitive read view=%s model=%s object_id=%s user_id=%s",
-            type(self).__name__,
-            type(obj).__name__,
-            getattr(obj, "pk", None),
-            getattr(user, "pk", None),
-        )
-
-    def get_object(self, queryset: QuerySet | None = None) -> Any:
-        obj = super().get_object(queryset=queryset)  # type: ignore[misc]
-        self.record_sensitive_read(obj)
-        return obj
+# SensitiveReadLogMixin moved to peopleos.apps.accounts.mixins in Step 1.4: it
+# writes to accounts.AccessLog, and lib must not depend on an app.
