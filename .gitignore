@@ -16,3 +16,9 @@ coverage.xml
 .idea/
 .vscode/
 private-media/
+
+# Roster source files and exception reports. Real names, addresses and
+# identifiers - they belong wherever HR keeps them, not in a repository that
+# every future developer clones.
+/roster-data/
+*.roster.csv
