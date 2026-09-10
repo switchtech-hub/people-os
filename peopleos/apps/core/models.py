@@ -24,6 +24,17 @@ class EntityQuerySet(models.QuerySet):
     def active(self) -> "EntityQuerySet":
         return self.filter(is_active=True)
 
+    def visible_to(self, user) -> "EntityQuerySet":
+        """Entities this user may see.
+
+        The scope half of access control. Holding ``core.view_entity`` says a
+        user may look at entities in principle; this says which ones. Views need
+        both, and the permission alone is never enough.
+        """
+        if user is None or not user.is_authenticated:
+            return self.none()
+        return self.filter(pk__in=user.accessible_entity_ids())
+
 
 class EntityManager(ProjectModelManager.from_queryset(EntityQuerySet)):  # type: ignore[misc]
     pass

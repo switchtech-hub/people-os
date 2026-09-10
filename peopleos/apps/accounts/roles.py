@@ -1,0 +1,117 @@
+"""The five roles, as data.
+
+This module is the specification of who may do what. Adding a role is an entry
+in ``ROLE_PERMISSIONS``; adding a capability to a role is a string in a tuple.
+Neither should ever require a change to a view.
+
+Two things are deliberately separate and are easy to confuse:
+
+* **Role** answers *what kind of user is this* — may they, in principle, view a
+  person record at all. Implemented as Django groups holding model permissions.
+* **Scope** answers *which rows* — whose records, in which entities. That is
+  ``User.accessible_entity_ids()`` and the ``visible_to()`` managers.
+
+A user needs both. Holding ``view_person`` does not mean holding it for
+everybody, and this is the distinction most HR systems get wrong.
+"""
+
+from __future__ import annotations
+
+from django.contrib.auth.models import Group, Permission
+
+EMPLOYEE = "EMPLOYEE"
+TEAM_LEAD = "TEAM_LEAD"
+HR = "HR"
+FINANCE = "FINANCE"
+EXECUTIVE_DIRECTOR = "EXECUTIVE_DIRECTOR"
+
+ALL_ROLES: tuple[str, ...] = (EMPLOYEE, TEAM_LEAD, HR, FINANCE, EXECUTIVE_DIRECTOR)
+
+#: Roles whose remit is the whole group rather than particular entities.
+#: Everyone else sees only the entities they are a member of.
+GROUP_WIDE_ROLES = frozenset({HR, FINANCE, EXECUTIVE_DIRECTOR})
+
+#: role -> the permissions it holds, as "app_label.codename".
+#:
+#: Nobody holds add/change on Entity. Creating or renaming an employer is a
+#: board-level fact, not an HR task; it goes through a migration so it leaves a
+#: reviewable trail.
+ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
+    EMPLOYEE: ("accounts.access_application",),
+    TEAM_LEAD: (
+        "accounts.access_application",
+        "core.view_department",
+        "core.view_location",
+    ),
+    HR: (
+        "accounts.access_application",
+        "accounts.view_user",
+        "accounts.add_user",
+        "accounts.change_user",
+        "core.view_entity",
+        "core.view_department",
+        "core.add_department",
+        "core.change_department",
+        "core.view_location",
+        "core.add_location",
+        "core.change_location",
+    ),
+    FINANCE: (
+        "accounts.access_application",
+        "core.view_entity",
+    ),
+    EXECUTIVE_DIRECTOR: (
+        "accounts.access_application",
+        "core.view_entity",
+        "core.view_department",
+        "core.view_location",
+    ),
+}
+
+
+class UnknownPermissionError(RuntimeError):
+    """A role names a permission that does not exist."""
+
+
+def create_or_modify_group_by_name(group_name: str, permissions: tuple[str, ...]) -> Group:
+    """Create the group if needed and set its permissions to exactly ``permissions``.
+
+    Sets rather than adds, so removing a permission from the table actually
+    removes it from the group on the next sync.
+    """
+    group, _ = Group.objects.get_or_create(name=group_name)
+    resolved = []
+    missing = []
+    for entry in permissions:
+        app_label, codename = entry.split(".", 1)
+        permission = Permission.objects.filter(content_type__app_label=app_label, codename=codename).first()
+        if permission is None:
+            missing.append(entry)
+        else:
+            resolved.append(permission)
+    if missing:
+        raise UnknownPermissionError(
+            f"{group_name} names permissions that do not exist: {', '.join(sorted(missing))}. "
+            f"Either the model has not been built yet, or the entry is a typo."
+        )
+    group.permissions.set(resolved)
+    return group
+
+
+def sync_roles(*, allow_missing: bool = False) -> dict[str, int]:
+    """Make the groups in the database match ``ROLE_PERMISSIONS``.
+
+    Idempotent: running it twice changes nothing the second time. Called from a
+    ``post_migrate`` receiver, so a deploy or a fresh database always ends up
+    with the roles the table describes.
+    """
+    report: dict[str, int] = {}
+    for role, permissions in ROLE_PERMISSIONS.items():
+        try:
+            group = create_or_modify_group_by_name(role, permissions)
+        except UnknownPermissionError:
+            if not allow_missing:
+                raise
+            continue
+        report[role] = group.permissions.count()
+    return report

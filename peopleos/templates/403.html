@@ -1,0 +1,30 @@
+{% extends "auth_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "No access" %} · {% trans "People OS" %}{% endblock %}
+{% block auth_content %}
+  <h1>{% trans "You do not have access to this" %}</h1>
+  <p class="lede">
+    {% blocktrans trimmed %}
+      Your account is signed in, but it does not have permission for this page.
+      If you think it should, ask HR - they can check what your account is set up
+      to do.
+    {% endblocktrans %}
+  </p>
+  <div class="foot">
+    {% if request.user.is_authenticated %}
+      {% comment %}
+      A link to the sign-in page would be a loop: LoginView redirects an
+      authenticated user straight back here. Signing out is the only move that
+      actually gets them somewhere.
+      {% endcomment %}
+      <form method="post" action="{% url 'accounts.LogoutView' %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-sm btn-outline-secondary">
+          {% trans "Sign out and use a different account" %}
+        </button>
+      </form>
+    {% else %}
+      <a href="{% url 'accounts.LoginView' %}">{% trans "Sign in" %}</a>
+    {% endif %}
+  </div>
+{% endblock %}
