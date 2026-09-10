@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block body %}
+<div class="auth-wrap">
+  <main class="auth-card">
+    <div class="brand">
+      <div class="word">Greenswitch <span>People OS</span></div>
+      <div class="sub">{% trans "Greenswitch Group" %}</div>
+    </div>
+    {% include "includes/messages.html" %}
+    {% block auth_content %}{% endblock %}
+  </main>
+</div>
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% comment %}
+The top bar is inline rather than an include: a block does not cross an include
+boundary, so a page title defined in a child template would silently render as an
+empty heading. Found in the browser, not by a test - hence the assertion in
+apps/core/tests/test_views.py.
+{% endcomment %}
+
+{% block body %}
+<div class="app-shell">
+  {% include "includes/sidebar.html" %}
+  <div class="app-main">
+    <div class="app-topbar">
+      <h1>{% block page_title %}{% endblock %}</h1>
+      <div class="ms-auto d-flex align-items-center gap-3">
+        <span class="text-muted small">{{ request.user.full_name|default:request.user.email }}</span>
+        <a class="small" href="{% url 'accounts.PasswordChangeView' %}">{% trans "Change password" %}</a>
+        <form method="post" action="{% url 'accounts.LogoutView' %}" class="d-inline">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-sm btn-outline-secondary">{% trans "Sign out" %}</button>
+        </form>
+      </div>
+    </div>
+    <div class="app-content">
+      {% include "includes/messages.html" %}
+      {% block content %}{% endblock %}
+    </div>
+  </div>
+</div>
+{% endblock %}

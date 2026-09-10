@@ -1,0 +1,15 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Dashboard" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "Dashboard" %}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4">
+    <h2 class="display h5 mb-2">{% trans "Signed in" %}</h2>
+    <p class="text-muted mb-0">
+      {% blocktrans trimmed %}
+        Authentication and the application shell are in place. The staff register,
+        leave and the rest of the modules follow.
+      {% endblocktrans %}
+    </p>
+  </div>
+{% endblock %}

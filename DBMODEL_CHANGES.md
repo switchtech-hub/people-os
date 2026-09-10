@@ -21,3 +21,13 @@ _No migrations yet. The first entry lands with Step 1.1._
 - `libsupport` test-support models (`Widget`, `DatedRate`, `ScopedThing`) exist only
   under `peopleos.settings.test` and are never installed elsewhere.
 - Backwards compatible: yes — first migration.
+
+## 2026-09-10 — `access_application` permission on `User` (Festus Oyebami)
+
+- Adds a custom permission `accounts.access_application` via `User.Meta.permissions`.
+  Every role will hold it; revoking it suspends a person's access without deleting the
+  account their audit trail is anchored to.
+- Migration `accounts/0002_alter_user_options.py` — Meta options only, no schema change.
+- Also applies the django-axes migrations (`axes.0001`–`0010`), which add its own
+  `AccessAttempt`, `AccessLog` and `AccessFailureLog` tables.
+- Backwards compatible: yes. No columns added, altered or dropped on existing tables.

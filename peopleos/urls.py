@@ -1,11 +1,13 @@
 """Root URL configuration."""
 
 from django.contrib import admin
-from django.urls import path
+from django.urls import include, path
 
 from peopleos.lib.views import HealthCheckView
 
 urlpatterns = [
     path("health/", HealthCheckView.as_view(), name="core.HealthCheckView"),
+    path("accounts/", include("peopleos.apps.accounts.urls")),
     path("admin/", admin.site.urls),
+    path("", include("peopleos.apps.core.urls")),
 ]
