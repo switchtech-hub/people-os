@@ -268,12 +268,14 @@ def check_view_mixins(paths: list[str]) -> list[Finding]:
     for path in collect(paths, ".py"):
         if not is_view_module(path):
             continue
+        source_lines = path.read_text(encoding="utf-8").splitlines()
         for cls in classes_in(path):
             if not cls.name.endswith(VIEW_SUFFIXES) or cls.name in PUBLIC_VIEW_ALLOWLIST:
                 continue
             bases = base_names(cls)
             if not bases:
                 continue
+            class_source = "\n".join(source_lines[cls.lineno - 1 : (cls.end_lineno or cls.lineno)])
             assigned = {
                 t.id
                 for stmt in cls.body
@@ -308,13 +310,17 @@ def check_view_mixins(paths: list[str]) -> list[Finding]:
                         f"'{cls.name}' has {PERM_MIXIN} but does not declare permission_required.",
                     )
                 )
-            if "raise_exception" not in assigned and PERM_MIXIN in bases:
+            if "raise_exception" in assigned and "raise-exception-approved" not in class_source:
                 findings.append(
                     Finding(
                         path,
                         cls.lineno,
                         "check_view_mixins",
-                        f"'{cls.name}' must set raise_exception = True so denial is 403, " f"not a redirect to login.",
+                        f"'{cls.name}' sets raise_exception. Django already returns 403 to a "
+                        f"signed-in user who lacks the permission. All raise_exception changes "
+                        f"is what an ANONYMOUS visitor gets: a bare 403 instead of being sent "
+                        f"to the sign-in page. Remove it, or justify it with a "
+                        f"'# raise-exception-approved: <reason>' comment inside the class.",
                     )
                 )
     return findings

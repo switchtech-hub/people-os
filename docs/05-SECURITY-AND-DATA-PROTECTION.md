@@ -13,7 +13,8 @@ personal data in Nigeria.
 
 | Rule | Why | Enforced by |
 |---|---|---|
-| Every view has `LoginRequiredMixin` + `PermissionRequiredMixin` + `raise_exception` | No accidental anonymous access | `guardrails.py::check_view_mixins` |
+| Every view has `LoginRequiredMixin` + `PermissionRequiredMixin` + `permission_required` | No accidental anonymous access | `guardrails.py::check_view_mixins` |
+| No view sets `raise_exception` | It turns "please sign in" into a bare 403 for anonymous visitors, and changes nothing for signed-in ones | `guardrails.py::check_view_mixins` |
 | Every view is entity-scoped including `get_object()` | Fetching by PK across an entity boundary is the likeliest bug here | `guardrails.py` + security tests |
 | Cross-entity access returns 404 | A 403 confirms the record exists | Security tests |
 | No personal data in logs, ever | Logs are copied, shipped, and read by people with no HR role | Code review + `guardrails.py::check_no_personal_data_in_logs` |

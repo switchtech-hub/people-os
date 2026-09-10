@@ -43,8 +43,8 @@ you have not verified — CI runs most of these anyway, so it is both dishonest 
 
 ## Security and privacy
 
-- [ ] Every new view has `LoginRequiredMixin`, `PermissionRequiredMixin`,
-      `permission_required` and `raise_exception = True`
+- [ ] Every new view has `LoginRequiredMixin`, `PermissionRequiredMixin` and
+      `permission_required`, and does **not** set `raise_exception`
 - [ ] Every new view is entity-scoped, and `get_object()` is scoped, not only
       `get_queryset()`
 - [ ] Cross-entity access by primary key returns 404, not 403 — we do not leak existence
