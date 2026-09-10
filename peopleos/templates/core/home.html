@@ -4,11 +4,17 @@
 {% block page_title %}{% trans "Dashboard" %}{% endblock %}
 {% block content %}
   <div class="card bg-white p-4">
-    <h2 class="display h5 mb-2">{% trans "Signed in" %}</h2>
+    <h2 class="display h5 mb-2">{% blocktrans trimmed with name=request.user.full_name %}Welcome, {{ name }}{% endblocktrans %}</h2>
+    <p class="text-muted mb-2">
+      {% blocktrans trimmed %}
+        The staff register is here: people, employment, assignments, the org chart
+        and self-service. What you can reach depends on your role, and the menu
+        shows only what you may open.
+      {% endblocktrans %}
+    </p>
     <p class="text-muted mb-0">
       {% blocktrans trimmed %}
-        Authentication and the application shell are in place. The staff register,
-        leave and the rest of the modules follow.
+        Documents, leave, cases and pay are still to come.
       {% endblocktrans %}
     </p>
   </div>
