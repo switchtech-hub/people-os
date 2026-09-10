@@ -1,0 +1,20 @@
+{% extends "auth_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Session expired" %} · {% trans "People OS" %}{% endblock %}
+{% block auth_content %}
+  <h1>{% trans "Your session expired" %}</h1>
+  <p class="lede">
+    {% blocktrans trimmed %}
+      The form you submitted was prepared under a session that has since ended, so
+      it was not accepted. This is almost always a page left open too long rather
+      than anything wrong.
+    {% endblocktrans %}
+  </p>
+  <p class="lede">
+    {% blocktrans trimmed %}
+      Sign in again and repeat what you were doing. Nothing was saved, so nothing
+      is half-done.
+    {% endblocktrans %}
+  </p>
+  <div class="foot"><a href="{% url 'accounts.LoginView' %}">{% trans "Sign in" %}</a></div>
+{% endblock %}
