@@ -68,6 +68,22 @@ PUBLIC_VIEW_ALLOWLIST = {
     "PasswordResetConfirmView",
     "PasswordResetCompleteView",
     "HealthCheckView",
+    "LockedOutView",
+}
+
+# Django's own auth views carry access control internally - its PasswordChangeView
+# already subclasses LoginRequiredMixin. A thin subclass inherits that, and this
+# check only sees direct bases, so it would otherwise demand mixins that are
+# already present one level up.
+FRAMEWORK_ACCESS_CONTROLLED_BASES = {
+    "PasswordChangeView",
+    "PasswordChangeDoneView",
+    "LoginView",
+    "LogoutView",
+    "PasswordResetView",
+    "PasswordResetDoneView",
+    "PasswordResetConfirmView",
+    "PasswordResetCompleteView",
 }
 
 VIEW_SUFFIXES = ("View", "ViewSet")
@@ -262,61 +278,50 @@ def check_field_conventions(paths: list[str]) -> list[Finding]:
     return findings
 
 
+def _view_mixin_findings(path: Path, cls: ast.ClassDef, class_source: str) -> list[Finding]:
+    """Access-control findings for one view class."""
+    bases = base_names(cls)
+    assigned = {
+        t.id for stmt in cls.body if isinstance(stmt, ast.Assign) for t in stmt.targets if isinstance(t, ast.Name)
+    }
+    found = []
+
+    def flag(message: str) -> None:
+        found.append(Finding(path, cls.lineno, "check_view_mixins", message))
+
+    if AUTH_MIXIN not in bases:
+        flag(f"'{cls.name}' is missing {AUTH_MIXIN}.")
+
+    if PERM_MIXIN not in bases:
+        flag(f"'{cls.name}' is missing {PERM_MIXIN}.")
+    elif "permission_required" not in assigned:
+        flag(f"'{cls.name}' has {PERM_MIXIN} but does not declare permission_required.")
+
+    if "raise_exception" in assigned and "raise-exception-approved" not in class_source:
+        flag(
+            f"'{cls.name}' sets raise_exception. Django already returns 403 to a signed-in "
+            f"user who lacks the permission. All raise_exception changes is what an ANONYMOUS "
+            f"visitor gets: a bare 403 instead of being sent to the sign-in page. Remove it, "
+            f"or justify it with a '# raise-exception-approved: <reason>' comment in the class."
+        )
+    return found
+
+
 def check_view_mixins(paths: list[str]) -> list[Finding]:
     """Every class-based view carries the auth mixins and declares its permission."""
-    findings = []
+    findings: list[Finding] = []
     for path in collect(paths, ".py"):
         if not is_view_module(path):
             continue
+        source_lines = path.read_text(encoding="utf-8").splitlines()
         for cls in classes_in(path):
             if not cls.name.endswith(VIEW_SUFFIXES) or cls.name in PUBLIC_VIEW_ALLOWLIST:
                 continue
             bases = base_names(cls)
-            if not bases:
+            if not bases or bases & FRAMEWORK_ACCESS_CONTROLLED_BASES:
                 continue
-            assigned = {
-                t.id
-                for stmt in cls.body
-                if isinstance(stmt, ast.Assign)
-                for t in stmt.targets
-                if isinstance(t, ast.Name)
-            }
-            if AUTH_MIXIN not in bases:
-                findings.append(
-                    Finding(
-                        path,
-                        cls.lineno,
-                        "check_view_mixins",
-                        f"'{cls.name}' is missing {AUTH_MIXIN}.",
-                    )
-                )
-            if PERM_MIXIN not in bases:
-                findings.append(
-                    Finding(
-                        path,
-                        cls.lineno,
-                        "check_view_mixins",
-                        f"'{cls.name}' is missing {PERM_MIXIN}.",
-                    )
-                )
-            elif "permission_required" not in assigned:
-                findings.append(
-                    Finding(
-                        path,
-                        cls.lineno,
-                        "check_view_mixins",
-                        f"'{cls.name}' has {PERM_MIXIN} but does not declare permission_required.",
-                    )
-                )
-            if "raise_exception" not in assigned and PERM_MIXIN in bases:
-                findings.append(
-                    Finding(
-                        path,
-                        cls.lineno,
-                        "check_view_mixins",
-                        f"'{cls.name}' must set raise_exception = True so denial is 403, " f"not a redirect to login.",
-                    )
-                )
+            class_source = "\n".join(source_lines[cls.lineno - 1 : (cls.end_lineno or cls.lineno)])
+            findings.extend(_view_mixin_findings(path, cls, class_source))
     return findings
 
 

@@ -65,8 +65,14 @@ you cannot talk your way past it — `make check` will fail and CI will fail.
 
 ### Views
 
-- **Every class-based view has `LoginRequiredMixin` and `PermissionRequiredMixin`**,
-  declares `permission_required`, and sets `raise_exception = True`.
+- **Every class-based view has `LoginRequiredMixin` and `PermissionRequiredMixin`**
+  and declares `permission_required`.
+  *Enforced by:* `scripts/guardrails.py::check_view_mixins`
+- **Do not set `raise_exception`.** Django already returns 403 to a signed-in user
+  who lacks the permission. All `raise_exception` changes is what an *anonymous*
+  visitor gets — a bare 403 instead of being sent to the sign-in page. If a view
+  genuinely needs it, justify it with a `# raise-exception-approved: <reason>`
+  comment inside the class.
   *Enforced by:* `scripts/guardrails.py::check_view_mixins`
 - **Every view is entity-scoped.** Use `EntityScopedMixin`. A user must never see a
   record belonging to an entity they are not assigned to, including through a
