@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import datetime as dt
 
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
@@ -37,20 +38,38 @@ class PersonQuerySet(models.QuerySet):
         Scope, not permission. Holding ``people.view_person`` says a user may
         look at person records in principle; this says whose.
 
-        **Entity narrowing arrives with Step 2.3.** A Person has no entity of
-        its own - it acquires one through an Assignment, which does not exist
-        yet. Until it does, HR and the Executive Director see everyone, which is
-        the correct answer today rather than a gap: there is nothing yet to
-        narrow by. A team lead sees only themselves for the same reason, since
-        reporting lines are also an Assignment.
+        Three different rules, because the roles mean different things:
+
+        * HR and the Executive Director see everyone currently assigned to an
+          entity they have access to, plus anyone not yet assigned anywhere -
+          somebody being added to the register must not be invisible to the
+          person adding them.
+        * A team lead sees themselves and their direct reports. Their scope
+          follows the reporting line rather than the entity, because reporting
+          lines cross entities: four do on the current roster.
+        * Everyone else sees themselves.
         """
         from peopleos.apps.accounts.roles import EXECUTIVE_DIRECTOR, HR
 
         if user is None or not user.is_authenticated or not user.is_active:
             return self.none()
-        if user.is_superuser or user.role in {HR, EXECUTIVE_DIRECTOR}:
+        if user.is_superuser:
             return self.all()
-        return self.filter(user=user)
+
+        if user.role in {HR, EXECUTIVE_DIRECTOR}:
+            entity_ids = user.accessible_entity_ids()
+            return self.filter(
+                models.Q(assignments__entity_id__in=entity_ids, assignments__effective_to__isnull=True)
+                | models.Q(assignments__isnull=True)
+            ).distinct()
+
+        own = models.Q(user=user)
+        if user.role == "TEAM_LEAD":
+            # Direct reports, via the reporting line on their current assignment.
+            return self.filter(
+                own | models.Q(assignments__reports_to__user=user, assignments__effective_to__isnull=True)
+            ).distinct()
+        return self.filter(own)
 
 
 class PersonManager(ProjectModelManager.from_queryset(PersonQuerySet)):  # type: ignore[misc]
@@ -360,3 +379,92 @@ class SalaryRecord(EffectiveDatedModel):
 
     def __str__(self) -> str:
         return f"{self.annual_gross} from {self.effective_from}"
+
+
+class AssignmentQuerySet(models.QuerySet):
+    def current(self) -> "AssignmentQuerySet":
+        return self.filter(effective_to__isnull=True)
+
+    def as_of(self, when: dt.date) -> "AssignmentQuerySet":
+        return self.filter(effective_from__lte=when).filter(
+            models.Q(effective_to__isnull=True) | models.Q(effective_to__gte=when)
+        )
+
+    def visible_to(self, user) -> "AssignmentQuerySet":
+        return self.filter(person__in=Person.objects.visible_to(user))
+
+
+class Assignment(EffectiveDatedModel):
+    """Where a person's work actually goes.
+
+    Separate from ``Employment`` because the two answer different questions.
+    Employment is who pays you and is legally responsible for you; assignment is
+    whose work you do. A designer employed by one company may spend most of the
+    week on another's projects, and four people on the current roster straddle
+    entities that way. The prototype could only express that by duplicating the
+    person into two lists.
+
+    ``reports_to`` is a foreign key to a Person, not a name. The workbook holds a
+    supervisor recorded as the free text "Team Lead", and a system that stores a
+    name can never surface that, or a span of control of six, or a reporting line
+    that crosses an entity boundary.
+    """
+
+    person = models.ForeignKey(Person, on_delete=models.PROTECT, related_name="assignments", verbose_name=_("person"))
+    entity = models.ForeignKey(
+        "core.Entity",
+        on_delete=models.PROTECT,
+        related_name="assignments",
+        verbose_name=_("entity"),
+        help_text=_("Any entity, the Group included - this is where the work goes, not who employs."),
+    )
+    department = models.ForeignKey(
+        "core.Department",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="assignments",
+        verbose_name=_("department"),
+    )
+    reports_to = models.ForeignKey(
+        Person,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="direct_reports",
+        verbose_name=_("reports to"),
+    )
+    allocation_percentage = models.PositiveSmallIntegerField(
+        default=100,
+        validators=[MinValueValidator(1), MaxValueValidator(100)],
+        verbose_name=_("allocation"),
+        help_text=_("Share of this person's time. Concurrent assignments must total 100."),
+    )
+
+    objects = AssignmentQuerySet.as_manager()
+
+    class Meta(EffectiveDatedModel.Meta):
+        verbose_name = _("assignment")
+        ordering = ["-effective_from", "-allocation_percentage"]
+        permissions = [
+            # The data-quality report reads across everyone's reporting lines,
+            # so it is its own permission rather than a side effect of being
+            # able to see an assignment.
+            ("view_dataquality", _("Can see the reporting-structure data quality report")),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(allocation_percentage__gte=1) & models.Q(allocation_percentage__lte=100),
+                name="allocation_between_1_and_100",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.person} · {self.entity} ({self.allocation_percentage}%)"
+
+    def clean(self) -> None:
+        super().clean()
+        if self.reports_to_id and self.reports_to_id == self.person_id:
+            from django.core.exceptions import ValidationError
+
+            raise ValidationError({"reports_to": _("Somebody cannot report to themselves.")})

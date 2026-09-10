@@ -22,11 +22,18 @@ from django.core.exceptions import ValidationError
 from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
-from django.views.generic import CreateView, DetailView, FormView, ListView, UpdateView
+from django.views.generic import CreateView, DetailView, FormView, ListView, TemplateView, UpdateView
 
 from peopleos.apps.accounts.mixins import SensitiveReadLogMixin
 from peopleos.apps.people import services
-from peopleos.apps.people.forms import ChangeSalaryForm, EndEmploymentForm, PersonForm, StartEmploymentForm
+from peopleos.apps.people.forms import (
+    AllocationFormSet,
+    AssignmentDateForm,
+    ChangeSalaryForm,
+    EndEmploymentForm,
+    PersonForm,
+    StartEmploymentForm,
+)
 from peopleos.apps.people.models import Employment, Person
 
 
@@ -88,6 +95,16 @@ class PersonDetailView(
             .order_by("-start_date")
         )
         context["current_employment"] = self.object.employments.current().select_related("employer").first()
+        context["assignments"] = (
+            self.object.assignments.current()
+            .select_related("entity", "department", "reports_to")
+            .order_by("-allocation_percentage")
+        )
+        context["direct_reports"] = (
+            Person.objects.filter(assignments__reports_to=self.object, assignments__effective_to__isnull=True)
+            .distinct()
+            .order_by("legal_name")
+        )
         return context
 
 
@@ -198,3 +215,79 @@ class ChangeSalaryView(LoginRequiredMixin, PermissionRequiredMixin, PersonAction
     def apply(self, form) -> None:  # type: ignore[no-untyped-def]
         employment = get_object_or_404(Employment, pk=self.kwargs["employment_pk"], person=self.person)
         services.change_salary(employment=employment, **form.cleaned_data)
+
+
+class SetAssignmentsView(LoginRequiredMixin, PermissionRequiredMixin, PersonActionMixin, FormView):
+    """Set the whole allocation at once.
+
+    One row at a time would let somebody sit at 160% of themselves between two
+    saves, and the rule that matters - concurrent shares total 100 - is about
+    the set, not any single row.
+    """
+
+    permission_required = "people.add_assignment"
+    form_class = AssignmentDateForm
+    template_name = "people/assignment_form.html"
+    heading = "Set assignments"
+    success_message = "Assignments set. The previous ones were closed, not overwritten."
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        context.setdefault("formset", AllocationFormSet(self.request.POST or None))
+        return context
+
+    def post(self, request, *args: Any, **kwargs: Any):  # type: ignore[no-untyped-def]
+        form = self.get_form()
+        formset = AllocationFormSet(request.POST)
+        if not (form.is_valid() and formset.is_valid()):
+            return self.render_to_response(self.get_context_data(form=form, formset=formset))
+        try:
+            services.set_assignments(
+                person=self.person,
+                allocations=[f.cleaned_data for f in formset.forms if f.cleaned_data],
+                effective_from=form.cleaned_data["effective_from"],
+            )
+        except ValidationError as error:
+            for message in error.messages:
+                form.add_error(None, message)
+            return self.render_to_response(self.get_context_data(form=form, formset=formset))
+        messages.success(request, self.success_message)
+        return redirect(self.get_success_url())
+
+
+class OrgChartView(LoginRequiredMixin, PermissionRequiredMixin, TemplateView):
+    """The reporting structure, drawn from the foreign key.
+
+    Every current assignment is fetched once and the tree assembled in Python,
+    so the cost does not depend on how deep the structure goes.
+    """
+
+    template_name = "people/org_chart.html"
+    permission_required = "people.view_assignment"
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        rows = services.org_chart_rows()
+        children: dict = {}
+        for row in rows:
+            children.setdefault(row["reports_to"].pk if row["reports_to"] else None, []).append(row)
+        context["roots"] = children.get(None, [])
+        context["children"] = children
+        context["total"] = len(rows)
+        return context
+
+
+class DataQualityView(LoginRequiredMixin, PermissionRequiredMixin, TemplateView):
+    """Things about the reporting structure somebody should have decided.
+
+    None of them is an error. They are the shape of a group that grew fast, and
+    a system storing a supervisor as a name could never surface them.
+    """
+
+    template_name = "people/data_quality.html"
+    permission_required = "people.view_dataquality"
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        context["exceptions"] = services.data_quality_exceptions()
+        return context

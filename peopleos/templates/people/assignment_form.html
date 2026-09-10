@@ -1,0 +1,30 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{{ heading }} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{{ heading }}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4" style="max-width:760px">
+    <p class="text-muted small mb-3">
+      {{ person.display_name }} ·
+      {% trans "Shares must total 100%. Leave rows blank if they are not needed." %}
+    </p>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% include "includes/form_fields.html" %}
+      {{ formset.management_form }}
+      {% if formset.non_form_errors %}
+        <div class="alert alert-danger py-2 px-3" role="alert">
+          {% for error in formset.non_form_errors %}<div>{{ error }}</div>{% endfor %}
+        </div>
+      {% endif %}
+      {% for allocation in formset %}
+        <fieldset class="border rounded p-3 mb-3">
+          <legend class="h6 float-none w-auto px-2">{% trans "Share" %} {{ forloop.counter }}</legend>
+          {% include "includes/form_fields.html" with form=allocation %}
+        </fieldset>
+      {% endfor %}
+      <button type="submit" class="btn btn-primary">{% trans "Save" %}</button>
+      <a class="btn btn-link" href="{% url 'people.PersonDetailView' person.pk %}">{% trans "Cancel" %}</a>
+    </form>
+  </div>
+{% endblock %}

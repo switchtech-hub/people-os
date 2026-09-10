@@ -13,6 +13,32 @@ Format:
 
 ---
 
+## 2026-09-10 — `Assignment` (Festus Oyebami)
+
+- `people/0003_assignment.py` and `0004_alter_assignment_options.py` — one new table, plus a
+  custom `view_dataquality` permission.
+- **`Assignment` is where a person's work goes**, and it is separate from `Employment` because
+  the two answer different questions: employment is who pays you and is legally responsible;
+  assignment is whose work you do. Four people on the current roster straddle entities, which
+  the prototype could only express by duplicating them into two lists.
+- **`reports_to` is a foreign key to a Person, not a name.** The workbook holds a supervisor
+  recorded as the free text "Team Lead"; a system storing a name can never surface that, or a
+  span of control of six, or a reporting line crossing an entity.
+- `entity` may be *any* entity, the Group included — unlike `Employment.employer`, which is
+  restricted to entities that actually employ people. Group-level work is a real assignment.
+- Effective-dated, so "who did this person report to in March" has an answer.
+- A check constraint keeps the allocation between 1 and 100; the rule that concurrent shares
+  total 100 is about the *set* and lives in `services.set_assignments`, which replaces the whole
+  allocation in one transaction.
+- Backwards compatible: yes. One new table.
+
+### Behaviour change worth noting
+
+`Person.objects.visible_to` now narrows by entity and reporting line, which it could not do
+before an assignment existed. HR and the Executive Director see people in the entities they can
+reach **plus anyone not yet assigned** — otherwise somebody just added to the register would be
+invisible to the person adding them. A team lead now sees their direct reports.
+
 ## 2026-09-10 — `Employment` and `SalaryRecord` (Festus Oyebami)
 
 - `people/0002_employment_salaryrecord_and_more.py` — two new tables.

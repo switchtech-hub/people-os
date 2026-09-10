@@ -1,0 +1,39 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Reporting structure" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "Reporting structure" %}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4">
+    <p class="text-muted small mb-3">
+      {% blocktrans trimmed %}
+        None of these is an error. They are things somebody should have decided
+        deliberately, and a system that stored a supervisor as a name could never
+        show them.
+      {% endblocktrans %}
+    </p>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr><th>{% trans "Person" %}</th><th>{% trans "What" %}</th><th>{% trans "Detail" %}</th></tr>
+        </thead>
+        <tbody>
+          {% for exception in exceptions %}
+            <tr>
+              <td class="small"><a href="{% url 'people.PersonDetailView' exception.person.pk %}">{{ exception.person.display_name }}</a></td>
+              <td class="small">{{ exception.label }}</td>
+              <td class="small text-muted">{{ exception.detail }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="3" class="text-muted small">{% trans "Nothing to look at." %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="text-muted small mt-3 mb-0">
+      {% blocktrans trimmed %}
+        Same-grade supervision is not listed here yet: grades arrive with the cadre
+        framework in Stage 8.
+      {% endblocktrans %}
+    </p>
+  </div>
+{% endblock %}
