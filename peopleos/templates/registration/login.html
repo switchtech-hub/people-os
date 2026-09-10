@@ -1,0 +1,15 @@
+{% extends "auth_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Sign in" %} · {% trans "People OS" %}{% endblock %}
+{% block auth_content %}
+  <h1>{% trans "Sign in" %}</h1>
+  <p class="lede">{% trans "Use your Greenswitch email address." %}</p>
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% include "includes/form_fields.html" %}
+    <button type="submit" class="btn btn-primary w-100">{% trans "Sign in" %}</button>
+  </form>
+  <div class="foot">
+    <a href="{% url 'accounts.PasswordResetView' %}">{% trans "Forgotten your password?" %}</a>
+  </div>
+{% endblock %}

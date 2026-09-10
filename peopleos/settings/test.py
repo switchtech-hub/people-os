@@ -19,3 +19,10 @@ STORAGES = {
 
 # Concrete models used only to exercise peopleos.lib. Never installed elsewhere.
 INSTALLED_APPS = INSTALLED_APPS + ["peopleos.lib.tests.support"]
+
+EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+
+# Axes is disabled for the suite so that repeated logins in unrelated tests do
+# not trip a lockout. The tests that exercise lockout re-enable it explicitly
+# with override_settings(AXES_ENABLED=True).
+AXES_ENABLED = False

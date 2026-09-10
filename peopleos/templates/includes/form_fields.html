@@ -1,0 +1,13 @@
+{% if form.non_field_errors %}
+  <div class="alert alert-danger py-2 px-3" role="alert">
+    {% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+  </div>
+{% endif %}
+{% for field in form %}
+  <div class="mb-3">
+    <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {{ field }}
+    {% if field.help_text %}<div class="form-text small">{{ field.help_text|safe }}</div>{% endif %}{# safe-approved: Django's own password-validator help text #}
+    {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+  </div>
+{% endfor %}

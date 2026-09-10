@@ -6,7 +6,8 @@ services:
       POSTGRES_PASSWORD: peopleos
       POSTGRES_DB: peopleos
     ports:
-      - "5432:5432"
+      # 5433 on the host: a system Postgres often already holds 5432.
+      - "5433:5432"
     volumes:
       - peopleos_pgdata:/var/lib/postgresql/data
     healthcheck:

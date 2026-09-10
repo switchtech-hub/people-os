@@ -1,0 +1,14 @@
+{% load i18n %}
+<aside class="app-sidebar">
+  <div class="brand">
+    <div class="word">Greenswitch<br><span>People OS</span></div>
+    <div class="sub">{% trans "Internal" %}</div>
+  </div>
+  <nav class="app-nav">
+    <div class="nav-label">{% trans "Core" %}</div>
+    <a href="{% url 'core.HomeView' %}" class="{% if request.resolver_match.url_name == 'core.HomeView' %}active{% endif %}">{% trans "Dashboard" %}</a>
+  </nav>
+  <div class="foot">
+    Na-aka Hub · Gudu District<br>FCT Abuja
+  </div>
+</aside>

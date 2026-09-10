@@ -36,6 +36,14 @@ class UserManager(BaseUserManager):
         extra.setdefault("is_superuser", False)
         return self._create_user(email, password, **extra)
 
+    def get_by_natural_key(self, username: str | None) -> "User":
+        """Look up by email, case-insensitively.
+
+        Addresses are lowercased on save, but the authentication backend looks up
+        whatever the user typed. Without this, "Ada@..." fails to find "ada@...".
+        """
+        return self.get(**{f"{self.model.USERNAME_FIELD}__iexact": username})
+
     def create_superuser(self, email: str, password: str | None = None, **extra: Any) -> "User":
         extra.setdefault("is_staff", True)
         extra.setdefault("is_superuser", True)
@@ -67,6 +75,12 @@ class User(AbstractBaseUser, PermissionsMixin):
         verbose_name = _("user")
         verbose_name_plural = _("users")
         ordering = ["email"]
+        permissions = [
+            # Granted to every role. Revoking it suspends someone's access
+            # without deleting the account or losing the audit trail their
+            # user id anchors.
+            ("access_application", _("Can sign in and use People OS")),
+        ]
 
     def __str__(self) -> str:
         return self.email
