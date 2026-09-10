@@ -68,6 +68,22 @@ PUBLIC_VIEW_ALLOWLIST = {
     "PasswordResetConfirmView",
     "PasswordResetCompleteView",
     "HealthCheckView",
+    "LockedOutView",
+}
+
+# Django's own auth views carry access control internally - its PasswordChangeView
+# already subclasses LoginRequiredMixin. A thin subclass inherits that, and this
+# check only sees direct bases, so it would otherwise demand mixins that are
+# already present one level up.
+FRAMEWORK_ACCESS_CONTROLLED_BASES = {
+    "PasswordChangeView",
+    "PasswordChangeDoneView",
+    "LoginView",
+    "LogoutView",
+    "PasswordResetView",
+    "PasswordResetDoneView",
+    "PasswordResetConfirmView",
+    "PasswordResetCompleteView",
 }
 
 VIEW_SUFFIXES = ("View", "ViewSet")
@@ -274,6 +290,8 @@ def check_view_mixins(paths: list[str]) -> list[Finding]:
                 continue
             bases = base_names(cls)
             if not bases:
+                continue
+            if bases & FRAMEWORK_ACCESS_CONTROLLED_BASES:
                 continue
             class_source = "\n".join(source_lines[cls.lineno - 1 : (cls.end_lineno or cls.lineno)])
             assigned = {
