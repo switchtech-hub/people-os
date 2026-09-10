@@ -1,0 +1,313 @@
+"""Build a demonstration environment covering every role and every view.
+
+The people here are invented. Not one of them is a member of staff, and none of
+this is ever loaded anywhere but a developer's machine - the command refuses to
+run with DEBUG off, because a demo password on a real register would be the
+worst bug in the repository.
+
+The shape is chosen so that everything built so far can actually be exercised:
+three employers, a reporting chain deep enough to have a middle, one person
+split across two entities, a handful of deliberate data-quality faults, and a
+change request already waiting for HR to decide.
+"""
+
+import datetime as dt
+import os
+import secrets
+from decimal import Decimal
+
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
+
+from peopleos.apps.accounts import roles
+from peopleos.apps.accounts.models import AccessLog, EntityMembership, User
+from peopleos.apps.core.models import Department, Entity
+from peopleos.apps.people import services
+from peopleos.apps.people.choices import ContractType
+from peopleos.apps.people.models import (
+    Assignment,
+    BankAccount,
+    ContactDetail,
+    Employment,
+    NextOfKin,
+    Person,
+    ProfileChangeRequest,
+    SalaryRecord,
+    StatutoryIdentity,
+)
+
+TODAY = dt.date.today()
+
+
+def _password(given: str | None) -> str:
+    """--password, else DEMO_PASSWORD, else one generated here and printed.
+
+    Deliberately not a constant in this file. A password committed to a
+    repository is a password, whatever the comment next to it says, and it
+    would be the first thing anyone tried against staging.
+    """
+    return given or os.environ.get("DEMO_PASSWORD") or f"demo-{secrets.token_urlsafe(9)}"
+
+
+def _years_ago(years: int, months: int = 0) -> dt.date:
+    return TODAY - dt.timedelta(days=years * 365 + months * 30)
+
+
+class Command(BaseCommand):
+    help = "Seed a demonstration register. Local only. Pass --reset to clear people and demo users first."
+
+    def add_arguments(self, parser) -> None:  # type: ignore[no-untyped-def]
+        parser.add_argument(
+            "--password",
+            help="Password for every demo account. Defaults to $DEMO_PASSWORD, or one generated and printed.",
+        )
+        parser.add_argument(
+            "--reset",
+            action="store_true",
+            help="Delete every person and every @demo.test user before seeding.",
+        )
+
+    def handle(self, *args, **options) -> None:  # type: ignore[no-untyped-def]
+        if not settings.DEBUG:
+            raise CommandError(
+                "seed_demo refuses to run with DEBUG off. It creates accounts with a "
+                "published password, which on a real register would be a breach."
+            )
+
+        password = _password(options.get("password"))
+
+        with transaction.atomic():
+            if options["reset"]:
+                self._reset()
+            entities, departments = self._reference_data()
+            people = self._people(entities, departments)
+            self._users(people, entities, password)
+            self._change_requests(people)
+
+        self._report(password)
+
+    # -- setup ----------------------------------------------------------------
+
+    def _reset(self) -> None:
+        """Ordered so that protected foreign keys go last.
+
+        This is the one place in the codebase that deletes business records.
+        Everywhere else they are superseded, never removed - see CLAUDE.md - and
+        the models are built to refuse it. A local demo database is the
+        exception, which is why the DEBUG check above is not negotiable.
+        """
+        ProfileChangeRequest.objects.all().delete()
+        # Salary records supersede one another through a protected foreign key,
+        # so the chain has to be broken before any of them will go.
+        SalaryRecord.objects.update(superseded_by=None)
+        SalaryRecord.objects.all().delete()
+        Assignment.objects.all().delete()
+        Employment.objects.all().delete()
+        for model in (StatutoryIdentity, BankAccount, ContactDetail, NextOfKin):
+            model.objects.all().delete()
+        EntityMembership.objects.all().delete()
+        Person.objects.all().delete()
+        # The access log holds a protected reference to whoever did the reading,
+        # which is the point of it - a log that can lose its actor is not a log.
+        # It also means demo users cannot be removed until their entries are, so
+        # a local reset clears both. Nothing outside this command may do that.
+        AccessLog.objects.all().delete()
+        User.objects.filter(email__endswith="@demo.test").delete()
+        self.stdout.write(self.style.WARNING("Cleared people, demo users and everything hanging off them."))
+
+    def _reference_data(self) -> tuple[dict, dict]:
+        entities = {e.code: e for e in Entity.objects.all()}
+        missing = {"CISD", "GX", "SW"} - set(entities)
+        if missing:
+            raise CommandError(f"Run migrate first - these entities are seeded by a data migration: {missing}")
+        departments = {d.name: d for d in Department.objects.all()}
+        return entities, departments
+
+    # -- the register ---------------------------------------------------------
+
+    def _person(self, name, entity, department, entities, departments, *, reports_to=None, salary=4_800_000, **kw):
+        """One person, employed, assigned and paid, in the ordinary case."""
+        person = Person.objects.create(legal_name=name, preferred_name=kw.pop("preferred_name", ""))
+        services.start_employment(
+            person=person,
+            employer=entities[entity],
+            contract_type=kw.pop("contract_type", ContractType.FULL_TIME),
+            start_date=kw.pop("start_date", _years_ago(2)),
+            probation_end_date=kw.pop("probation_end_date", None),
+            annual_gross=Decimal(salary),
+        )
+        allocations = kw.pop("allocations", None) or [
+            {
+                "entity": entities[entity],
+                "percentage": 100,
+                "department": departments[department],
+                "reports_to": reports_to,
+            }
+        ]
+        if kw.pop("assign", True):
+            services.set_assignments(person=person, allocations=allocations, effective_from=_years_ago(2))
+        ContactDetail.objects.create(
+            person=person,
+            personal_email=f"{name.split()[0].lower()}@personal.example",
+            phone="+2348030000000",
+            residential_address="12 Demo Close, Abuja",
+        )
+        NextOfKin.objects.create(
+            person=person, full_name="Kin Of " + name.split()[0], relationship="Sibling", phone="+2348030000001"
+        )
+        return person
+
+    def _people(self, entities, departments) -> dict:
+        """A chart with a middle, and four deliberate faults for the report."""
+        p = {}
+
+        # The top of the chart. Nobody above them - a legitimate blank, and the
+        # first row the data-quality report will show.
+        p["director"] = self._person("Adaeze Okonkwo", "CISD", "Programs", entities, departments, salary=18_000_000)
+
+        # A middle layer, so the org chart has depth to render.
+        p["hr"] = self._person(
+            "Halima Bello", "CISD", "Human Resources", entities, departments, reports_to=p["director"], salary=9_600_000
+        )
+        p["finance"] = self._person(
+            "Chidi Nwachukwu",
+            "CISD",
+            "Finance & Admin",
+            entities,
+            departments,
+            reports_to=p["director"],
+            salary=9_600_000,
+        )
+        p["lead"] = self._person(
+            "Tunde Falana", "CISD", "Technology", entities, departments, reports_to=p["director"], salary=12_000_000
+        )
+
+        # The team lead's direct reports. Six of them, which trips the
+        # span-of-control rule on purpose - it is a real pattern here.
+        for i, name in enumerate(
+            ["Ngozi Achebe", "Femi Balogun", "Zainab Sule", "Emeka Obi", "Ruth Danjuma", "Segun Ayodele"]
+        ):
+            p[f"dev{i}"] = self._person(
+                name, "CISD", "Technology", entities, departments, reports_to=p["lead"], salary=6_000_000 + i * 200_000
+            )
+
+        # The employee whose self-service we demonstrate.
+        p["employee"] = self._person(
+            "Amara Eze",
+            "CISD",
+            "Programs",
+            entities,
+            departments,
+            reports_to=p["hr"],
+            salary=5_400_000,
+            probation_end_date=TODAY + dt.timedelta(days=21),
+        )
+
+        # A second entity, so entity scoping has something to hide.
+        p["gx_lead"] = self._person(
+            "Bisi Adewale", "GX", "Communications", entities, departments, reports_to=p["director"], salary=8_400_000
+        )
+        p["gx_staff"] = self._person(
+            "Kelechi Umeh", "GX", "Communications", entities, departments, reports_to=p["gx_lead"], salary=4_800_000
+        )
+
+        # A third, and a reporting line that crosses an entity boundary -
+        # legitimate here, but the report should surface it.
+        p["sw_staff"] = self._person(
+            "Fatima Yusuf", "SW", "Research & Data", entities, departments, reports_to=p["director"], salary=5_200_000
+        )
+
+        # Split across two entities. The case the importer could not handle
+        # until PR #13, and the reason the allocation column exists.
+        p["shared"] = self._person(
+            "Ifeoma Nwosu",
+            "CISD",
+            "Operations",
+            entities,
+            departments,
+            salary=7_200_000,
+            allocations=[
+                {
+                    "entity": entities["CISD"],
+                    "percentage": 60,
+                    "department": departments["Operations"],
+                    "reports_to": p["director"],
+                },
+                {
+                    "entity": entities["SW"],
+                    "percentage": 40,
+                    "department": departments["Operations"],
+                    "reports_to": p["director"],
+                },
+            ],
+        )
+
+        # Employed but never assigned anywhere. Invisible on the org chart,
+        # which is exactly the kind of thing that goes unnoticed for months.
+        p["unassigned"] = self._person(
+            "Yakubu Musa", "SW", "Programs", entities, departments, salary=4_200_000, assign=False
+        )
+
+        return p
+
+    # -- who can sign in ------------------------------------------------------
+
+    def _users(self, people, entities, password: str) -> None:
+        plan = [
+            ("employee@demo.test", roles.EMPLOYEE, people["employee"], ["CISD"]),
+            ("lead@demo.test", roles.TEAM_LEAD, people["lead"], ["CISD"]),
+            ("hr@demo.test", roles.HR, people["hr"], []),
+            ("finance@demo.test", roles.FINANCE, people["finance"], []),
+            ("director@demo.test", roles.EXECUTIVE_DIRECTOR, people["director"], []),
+        ]
+        for email, role, person, entity_codes in plan:
+            user = User.objects.create_user(email=email, full_name=person.legal_name, password=password)
+            user.assign_role(role)
+            for code in entity_codes:
+                EntityMembership.objects.create(user=user, entity=entities[code])
+            person.user = user
+            person.save(update_fields=["user"])
+
+        # Signed in, but holding nothing. Every page must refuse this account.
+        User.objects.create_user(email="norole@demo.test", full_name="Sam Norole", password=password)
+
+        # And an administrator, for the Django admin only.
+        User.objects.create_superuser(email="admin@demo.test", full_name="Demo Admin", password=password)
+
+    def _change_requests(self, people) -> None:
+        """One queue with something already in it, so approval can be demonstrated."""
+        employee = people["employee"]
+        services.request_profile_changes(
+            person=employee,
+            requested_by=employee.user,
+            instance=employee.contact_detail,
+            changes={"phone": "+2348079999999", "residential_address": "44 New Street, Wuse II, Abuja"},
+        )
+
+    # -- what to do with it ---------------------------------------------------
+
+    def _report(self, password: str) -> None:
+        write = self.stdout.write
+        write("")
+        write(self.style.MIGRATE_HEADING("Demo register ready"))
+        write(
+            f"  {Person.objects.count()} people, {Employment.objects.count()} employments, "
+            f"{Assignment.objects.count()} assignments, "
+            f"{ProfileChangeRequest.objects.filter(status='PENDING').count()} change request pending"
+        )
+        write("")
+        write(self.style.MIGRATE_LABEL("Sign in at /accounts/login/ - every password is the same"))
+        write(f"  password: {password}")
+        write("")
+        for email, note in [
+            ("director@demo.test", "Executive Director - the whole group"),
+            ("hr@demo.test", "HR - the register, approvals, data quality"),
+            ("finance@demo.test", "Finance - pay and bank details, no personal files"),
+            ("lead@demo.test", "Team lead - six direct reports, nobody else"),
+            ("employee@demo.test", "Employee - their own record only"),
+            ("norole@demo.test", "No role at all - every page should refuse this one"),
+            ("admin@demo.test", "Superuser, for /admin/"),
+        ]:
+            write(f"  {email:24} {note}")
+        write("")
