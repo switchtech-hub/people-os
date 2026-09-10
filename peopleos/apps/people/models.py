@@ -20,9 +20,11 @@ from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 from peopleos.apps.core.choices import NigerianState
-from peopleos.apps.people.choices import ContactPreference, Gender
+from peopleos.apps.core.validators import validate_legal_employer
+from peopleos.apps.people.choices import ContactPreference, ContractType, Gender
 from peopleos.apps.people.validators import validate_nin, validate_phone, validate_rsa_pin, validate_tin
 from peopleos.lib.models import ProjectBaseModel, ProjectModelManager
+from peopleos.lib.models.effective import EffectiveDatedModel
 
 
 class PersonQuerySet(models.QuerySet):
@@ -243,3 +245,118 @@ class NextOfKin(ProjectBaseModel):
 
     def __str__(self) -> str:
         return f"{self.full_name} ({self.relationship})"
+
+
+class EmploymentQuerySet(models.QuerySet):
+    def current(self) -> "EmploymentQuerySet":
+        """Employments that have not ended."""
+        return self.filter(end_date__isnull=True)
+
+    def visible_to(self, user) -> "EmploymentQuerySet":
+        """Follows the visibility of the person it belongs to."""
+        return self.filter(person__in=Person.objects.visible_to(user))
+
+
+class Employment(ProjectBaseModel):
+    """The legal relationship between one person and one employer.
+
+    A person may hold several over a lifetime - a rehire, or an intern becoming
+    staff - but only one at a time. That is enforced in the database rather than
+    only in the service, because two overlapping employments would quietly
+    double someone in every headcount and every payroll run.
+
+    ``employer`` may only be an entity that actually employs people. Greenswitch
+    Group is not one.
+    """
+
+    immutable_fields = ("person", "employer", "start_date")
+
+    person = models.ForeignKey(Person, on_delete=models.PROTECT, related_name="employments", verbose_name=_("person"))
+    employer = models.ForeignKey(
+        "core.Entity",
+        on_delete=models.PROTECT,
+        related_name="employments",
+        validators=[validate_legal_employer],
+        verbose_name=_("employer"),
+        help_text=_("Only entities that employ staff and file their own returns."),
+    )
+    contract_type = models.CharField(max_length=20, choices=ContractType.choices, verbose_name=_("contract type"))
+    start_date = models.DateField(verbose_name=_("start date"))
+    end_date = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name=_("end date"),
+        help_text=_("Blank while the employment is current. Set on leaving; nothing is deleted."),
+    )
+    end_reason = models.CharField(max_length=200, blank=True, verbose_name=_("reason for leaving"))
+    probation_end_date = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name=_("probation ends"),
+        help_text=_("A decision must be recorded before this date. It cannot be extended."),
+    )
+    notice_period_days = models.PositiveIntegerField(default=0, verbose_name=_("notice period (days)"))
+
+    objects = EmploymentQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = _("employment")
+        ordering = ["-start_date"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["person"],
+                condition=models.Q(end_date__isnull=True),
+                name="one_current_employment_per_person",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(end_date__isnull=True) | models.Q(end_date__gte=models.F("start_date")),
+                name="employment_ends_on_or_after_it_starts",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.person} at {self.employer}"
+
+    @property
+    def is_current(self) -> bool:
+        return self.end_date is None
+
+    @property
+    def is_fixed_term(self) -> bool:
+        from peopleos.apps.people.choices import FIXED_TERM_TYPES
+
+        return self.contract_type in FIXED_TERM_TYPES
+
+    def salary_on(self, when: dt.date | None = None):
+        """The salary record in force on a date, or None."""
+        return self.salary_records.as_of(when or dt.date.today()).first()
+
+
+class SalaryRecord(EffectiveDatedModel):
+    """What someone is paid, over a period.
+
+    Effective-dated rather than a column on ``Employment``: "what did we pay this
+    person in March" has to have an answer, and an overwritten field cannot give
+    one. Changes go through ``services.change_salary``, which closes one record
+    and opens the next inside a single transaction.
+    """
+
+    employment = models.ForeignKey(
+        Employment,
+        on_delete=models.PROTECT,
+        related_name="salary_records",
+        verbose_name=_("employment"),
+    )
+    annual_gross = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        verbose_name=_("annual gross"),
+        help_text=_("Gross pay for a full year, in naira. Payroll derives the monthly figure."),
+    )
+
+    class Meta(EffectiveDatedModel.Meta):
+        verbose_name = _("salary record")
+        ordering = ["-effective_from"]
+
+    def __str__(self) -> str:
+        return f"{self.annual_gross} from {self.effective_from}"

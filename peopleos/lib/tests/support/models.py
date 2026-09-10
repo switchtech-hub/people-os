@@ -12,9 +12,19 @@ from peopleos.lib.models.effective import EffectiveDatedModel
 class Widget(ProjectBaseModel):
     """Exercises audit fields, immutability and optimistic locking."""
 
-    immutable_fields = ("serial",)
+    immutable_fields = ("serial", "origin")
 
     serial = models.CharField(max_length=50, verbose_name=_("serial"))
+    # A foreign key among the immutable fields: it loads as origin_id, which is
+    # the case the mixin used to miss entirely.
+    origin = models.ForeignKey(
+        "libsupport.ScopedThing",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="widgets",
+        verbose_name=_("origin"),
+    )
     label = models.CharField(max_length=50, blank=True, verbose_name=_("label"))
 
     class Meta:

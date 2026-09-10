@@ -13,6 +13,35 @@ Format:
 
 ---
 
+## 2026-09-10 — `Employment` and `SalaryRecord` (Festus Oyebami)
+
+- `people/0002_employment_salaryrecord_and_more.py` — two new tables.
+- **`Employment`** is the legal relationship: employer, contract type, start and end dates,
+  probation end, notice period. `employer` is validated against
+  `core.validators.validate_legal_employer`, so Greenswitch Group can never appear.
+- **A partial unique constraint enforces one current employment per person** —
+  `UniqueConstraint(fields=["person"], condition=Q(end_date__isnull=True))`. In the database
+  rather than only in the service, because two overlapping employments would quietly double
+  someone in every headcount and every payroll run.
+- A check constraint refuses an end date before the start date.
+- `person`, `employer` and `start_date` are write-once. Correcting who employed someone is a
+  new employment, not an edit.
+- **`SalaryRecord`** is effective-dated rather than a column on `Employment`, because "what
+  were we paying in March" has to have an answer and an overwritten field cannot give one.
+  Changes go through `services.change_salary`, which closes one record and opens the next
+  inside a single transaction.
+- `libsupport/0002_widget_origin.py` — a foreign key on the test-support model, added to cover
+  the `lib` fix below.
+- Backwards compatible: yes. New tables only.
+
+### Fix to `lib`, found by this step
+
+`FieldImmutabilityControlMixin` silently protected nothing on **foreign key** fields. It
+stashed loaded values by declared field name, while Django loads a FK into its `attname`
+(`employer_id`) — so there was never a match to compare and the check passed on every change.
+Every existing use happened to be a plain field, so nothing had exposed it. It now resolves
+names to attnames. Worst kind of failure for a control like this: everything looked configured.
+
 ## 2026-09-10 — The person register (Festus Oyebami)
 
 - `people/0001_initial.py` — five new tables: `Person`, and four that hang off it.

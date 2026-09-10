@@ -5,6 +5,8 @@ kind of user may look at person records at all; scope decides whose. A team lead
 holds ``view_person`` and still cannot open a stranger's file.
 """
 
+import datetime as dt
+
 from django.urls import reverse
 
 import pytest
@@ -153,3 +155,157 @@ class TestWriteViews:
 
         url = reverse("people.PersonUpdateView", kwargs={"pk": person.pk})
         assert client.get(url).status_code == 403
+
+
+class TestSalaryIsNeverVisibleToATeamLead:
+    """The rule from Step 2.2: HR, Finance and the Executive Director only.
+
+    Enforced twice over - the permission keeps the section off the page, and the
+    action endpoint refuses outright. Either alone would be a single point of
+    failure for the most sensitive field on the record.
+    """
+
+    def _person_with_salary(self, user=None):
+        from decimal import Decimal
+
+        from peopleos.apps.core.models import Entity
+        from peopleos.apps.people import services
+        from peopleos.apps.people.choices import ContractType
+
+        person = PersonFactory(legal_name="Ada Example", user=user)
+        employment = services.start_employment(
+            person=person,
+            employer=Entity.objects.get(code="CISD"),
+            contract_type=ContractType.FULL_TIME,
+            start_date=dt.date(2026, 1, 1),
+            annual_gross=Decimal("7777777"),
+        )
+        return person, employment
+
+    def test_a_team_lead_cannot_see_a_salary_figure_on_the_record(self, client):
+        user = UserFactory(role=roles.TEAM_LEAD)
+        person, _ = self._person_with_salary(user=user)
+        client.force_login(user)
+
+        body = client.get(reverse("people.PersonDetailView", kwargs={"pk": person.pk})).content.decode()
+
+        assert "Ada Example" in body  # they can see the person
+        assert "Employment" in body  # and the contract
+        assert "7777777" not in body  # never the pay
+        assert "Annual gross" not in body
+
+    def test_a_team_lead_is_refused_the_change_salary_endpoint(self, client):
+        user = UserFactory(role=roles.TEAM_LEAD)
+        person, employment = self._person_with_salary(user=user)
+        client.force_login(user)
+
+        url = reverse("people.ChangeSalaryView", kwargs={"pk": person.pk, "employment_pk": employment.pk})
+        assert client.get(url).status_code == 403
+        assert client.post(url, {"annual_gross": "1", "effective_from": "2026-06-01"}).status_code == 403
+
+    def test_an_employee_cannot_see_their_own_salary_here(self, client):
+        """Seeing your own pay belongs with payslips in Stage 9, not the record."""
+        user = UserFactory(role=roles.EMPLOYEE)
+        person, _ = self._person_with_salary(user=user)
+        client.force_login(user)
+
+        body = client.get(reverse("people.PersonDetailView", kwargs={"pk": person.pk})).content.decode()
+        assert "7777777" not in body
+
+    @pytest.mark.parametrize("role", [roles.HR, roles.EXECUTIVE_DIRECTOR])
+    def test_hr_and_the_executive_director_see_pay_on_the_record(self, client, role):
+        person, _ = self._person_with_salary()
+        client.force_login(UserFactory(role=role))
+
+        body = client.get(reverse("people.PersonDetailView", kwargs={"pk": person.pk})).content.decode()
+        assert "7777777" in body
+
+    def test_finance_holds_the_salary_permission_but_has_no_route_to_it_yet(self, client):
+        """Finance may see pay and may not see personal files, and today the only
+        route to pay runs through the personal file. So it is refused here, and
+        gets its own way in at Stage 9 - a payroll view showing a name and a
+        figure, not the record. The permission is granted now so the role table
+        stays the single statement of who may see what.
+        """
+        person, _ = self._person_with_salary()
+        finance = UserFactory(role=roles.FINANCE)
+
+        assert finance.has_perm("people.view_salaryrecord") is True
+        assert finance.has_perm("people.view_person") is False
+
+        client.force_login(finance)
+        response = client.get(reverse("people.PersonDetailView", kwargs={"pk": person.pk}))
+        assert response.status_code == 403
+
+
+class TestEmploymentActions:
+    def test_only_hr_may_start_an_employment(self, client):
+        person = PersonFactory()
+        url = reverse("people.StartEmploymentView", kwargs={"pk": person.pk})
+
+        client.force_login(UserFactory(role=roles.HR))
+        assert client.get(url).status_code == 200
+
+    def test_the_executive_director_may_see_the_person_but_not_employ_them(self, client):
+        """In scope, no permission: 403. They are allowed to know it exists."""
+        person = PersonFactory()
+        client.force_login(UserFactory(role=roles.EXECUTIVE_DIRECTOR))
+
+        url = reverse("people.StartEmploymentView", kwargs={"pk": person.pk})
+        assert client.get(url).status_code == 403
+
+    @pytest.mark.parametrize("role", [roles.EMPLOYEE, roles.TEAM_LEAD, roles.FINANCE])
+    def test_a_role_without_the_permission_is_refused_before_anything_is_looked_up(self, client, role):
+        """403, and it discloses nothing: the refusal is decided on the
+        permission alone, before the person id in the URL is used for anything.
+        """
+        person = PersonFactory()
+        client.force_login(UserFactory(role=role))
+
+        url = reverse("people.StartEmploymentView", kwargs={"pk": person.pk})
+        assert client.get(url).status_code == 403
+
+    def test_hr_reaching_for_someone_out_of_scope_gets_404(self, client):
+        """Permission satisfied, scope not. HR is in scope for everyone today,
+        so this is asserted through a user who holds the permission and sees
+        nobody - which is what Step 2.3 will make an ordinary situation.
+        """
+        from django.contrib.auth.models import Permission
+
+        person = PersonFactory()
+        user = UserFactory(role=roles.EMPLOYEE)  # scope: themselves only
+        user.user_permissions.add(Permission.objects.get(content_type__app_label="people", codename="add_employment"))
+        client.force_login(user)
+
+        url = reverse("people.StartEmploymentView", kwargs={"pk": person.pk})
+        assert client.get(url).status_code == 404
+
+    def test_an_anonymous_visitor_is_sent_to_sign_in_not_shown_an_error(self, client):
+        person = PersonFactory()
+        response = client.get(reverse("people.StartEmploymentView", kwargs={"pk": person.pk}))
+        assert response.status_code == 302
+        assert reverse("accounts.LoginView") in response.url
+
+    def test_only_hr_may_end_an_employment(self, client):
+        from decimal import Decimal
+
+        from peopleos.apps.core.models import Entity
+        from peopleos.apps.people import services
+        from peopleos.apps.people.choices import ContractType
+
+        person = PersonFactory()
+        employment = services.start_employment(
+            person=person,
+            employer=Entity.objects.get(code="CISD"),
+            contract_type=ContractType.FULL_TIME,
+            start_date=dt.date(2026, 1, 1),
+            annual_gross=Decimal("6000000"),
+        )
+        url = reverse("people.EndEmploymentView", kwargs={"pk": person.pk, "employment_pk": employment.pk})
+
+        client.force_login(UserFactory(role=roles.HR))
+        assert client.get(url).status_code == 200
+
+        for role in (roles.EMPLOYEE, roles.TEAM_LEAD, roles.FINANCE, roles.EXECUTIVE_DIRECTOR):
+            client.force_login(UserFactory(role=role))
+            assert client.get(url).status_code == 403, role
