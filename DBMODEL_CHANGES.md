@@ -13,7 +13,23 @@ Format:
 
 ---
 
-_No migrations yet. The first entry lands with Step 1.1._
+## 2026-09-10 — Reference data: `Entity`, `Department`, `Location` (Festus Oyebami)
+
+- `core/0001_initial.py` — three new tables.
+  - `Entity` carries `is_legal_employer`, plus `employer_tin`, `paye_state` and
+    `pension_employer_code` which are only meaningful when that flag is true. `code` is a
+    write-once field: it ends up in exports and filenames.
+  - `Department` is group-wide, not scoped to an entity — Research & Data exists in more
+    than one company and duplicating the name per entity would make "everyone in Research
+    & Data" a join across rows meaning the same thing. The entity/department pairing
+    belongs on `Assignment` in Step 2.3.
+  - `Location` records where people work from.
+- `core/0002_seed_reference_data.py` — data migration seeding four entities, eight
+  departments and the Na-aka Hub. `is_legal_employer` is true for CISD, GX and Switch and
+  false for Greenswitch Group, per the Executive Director's decision of 2 September 2026.
+  Employer TIN and pension employer code are left blank: Finance holds the real values and
+  a placeholder would look like an answer. Reversible, and idempotent on a second run.
+- Backwards compatible: yes. New tables only.
 
 ## 2026-09-02 — Initial user model (Funso Oyebami)
 - `accounts.User`: UUID primary key, email as the identity, no username field.
