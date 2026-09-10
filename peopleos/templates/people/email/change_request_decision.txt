@@ -1,0 +1,16 @@
+{% autoescape off %}{% load i18n %}{% trans "Hello," %}
+
+{% if approved %}{% blocktrans trimmed with field=request.field_label %}
+Your request to change {{ field }} on your staff record has been approved and applied.
+{% endblocktrans %}{% else %}{% blocktrans trimmed with field=request.field_label %}
+Your request to change {{ field }} on your staff record was not approved.
+{% endblocktrans %}
+
+{% trans "Reason given:" %}
+{{ request.decision_note }}
+{% endif %}
+
+{% blocktrans trimmed %}If this is not what you expected, speak to HR - they can look at it with you.{% endblocktrans %}
+
+{% trans "Greenswitch People OS" %}
+{% endautoescape %}

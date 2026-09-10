@@ -348,3 +348,145 @@ class TestAssignmentAndStructureViews:
         """It reads across everyone's reporting lines, so it is its own permission."""
         client.force_login(UserFactory(role=role))
         assert client.get(reverse("people.DataQualityView")).status_code == 403
+
+
+class TestSelfServiceViews:
+    """Employees ask; HR decides. The two are different permissions."""
+
+    def _employee_with_contact(self):
+        from peopleos.apps.people.factories import ContactDetailFactory
+
+        user = UserFactory(role=roles.EMPLOYEE)
+        person = PersonFactory(user=user)
+        # Everything blank except phone, so the post below changes nothing that is
+        # allowed - leaving only the fields that must be ignored.
+        ContactDetailFactory(
+            person=person,
+            phone="0803 000 0000",
+            personal_email="",
+            residential_address="",
+        )
+        return user, person
+
+    def test_an_employee_may_open_their_own_record_at_a_stable_address(self, client):
+        user, _ = self._employee_with_contact()
+        client.force_login(user)
+        assert client.get(reverse("people.MyRecordView")).status_code == 200
+
+    def test_somebody_with_a_login_but_no_staff_record_gets_404(self, client):
+        """Happens while a joiner is being set up. Not an error."""
+        client.force_login(UserFactory(role=roles.EMPLOYEE))
+        assert client.get(reverse("people.MyRecordView")).status_code == 404
+
+    def test_an_employee_may_open_the_change_form(self, client):
+        user, _ = self._employee_with_contact()
+        client.force_login(user)
+        url = reverse("people.RequestProfileChangeView", kwargs={"section": "contact"})
+        assert client.get(url).status_code == 200
+
+    def test_the_form_offers_only_the_fields_on_the_allowlist(self, client):
+        user, _ = self._employee_with_contact()
+        client.force_login(user)
+
+        response = client.get(reverse("people.RequestProfileChangeView", kwargs={"section": "contact"}))
+        offered = set(response.context["form"].fields)
+
+        assert offered == {"personal_email", "phone", "alternative_phone", "residential_address"}
+        assert "preferred_contact" not in offered
+
+    def test_posting_a_field_that_is_not_offered_changes_nothing(self, client):
+        """The verification this step asks for: hiding a field is not access control."""
+        from peopleos.apps.people.models import ProfileChangeRequest
+
+        user, person = self._employee_with_contact()
+        client.force_login(user)
+
+        client.post(
+            reverse("people.RequestProfileChangeView", kwargs={"section": "contact"}),
+            {
+                "personal_email": "",
+                "phone": "0803 000 0000",
+                "alternative_phone": "",
+                "residential_address": "",
+                "preferred_contact": "WHATSAPP",
+                "person": str(PersonFactory().pk),
+            },
+        )
+
+        person.contact_detail.refresh_from_db()
+        assert person.contact_detail.preferred_contact == ""
+        assert ProfileChangeRequest.objects.count() == 0
+
+    def test_an_unknown_section_is_a_404(self, client):
+        user, _ = self._employee_with_contact()
+        client.force_login(user)
+        url = reverse("people.RequestProfileChangeView", kwargs={"section": "salary"})
+        assert client.get(url).status_code == 404
+
+    def test_approving_is_hr_only(self, client):
+        from peopleos.apps.people import services
+
+        user, person = self._employee_with_contact()
+        change = services.request_profile_changes(
+            person=person,
+            requested_by=user,
+            instance=person.contact_detail,
+            changes={"phone": "0805 111 2222"},
+        )[0]
+        url = reverse("people.ApproveChangeRequestView", kwargs={"pk": change.pk})
+
+        for role in (roles.EMPLOYEE, roles.TEAM_LEAD, roles.FINANCE, roles.EXECUTIVE_DIRECTOR):
+            client.force_login(UserFactory(role=role))
+            assert client.post(url).status_code == 403, role
+
+        client.force_login(UserFactory(role=roles.HR))
+        assert client.post(url).status_code == 302
+
+    def test_approving_refuses_a_get(self, client):
+        """It writes to somebody's record, so a link cannot trigger it."""
+        from peopleos.apps.people import services
+
+        user, person = self._employee_with_contact()
+        change = services.request_profile_changes(
+            person=person,
+            requested_by=user,
+            instance=person.contact_detail,
+            changes={"phone": "0805 111 2222"},
+        )[0]
+
+        client.force_login(UserFactory(role=roles.HR))
+        url = reverse("people.ApproveChangeRequestView", kwargs={"pk": change.pk})
+        assert client.get(url).status_code == 405
+
+    def test_rejecting_is_hr_only(self, client):
+        from peopleos.apps.people import services
+
+        user, person = self._employee_with_contact()
+        change = services.request_profile_changes(
+            person=person,
+            requested_by=user,
+            instance=person.contact_detail,
+            changes={"phone": "0805 111 2222"},
+        )[0]
+        url = reverse("people.RejectChangeRequestView", kwargs={"pk": change.pk})
+
+        client.force_login(UserFactory(role=roles.EMPLOYEE))
+        assert client.get(url).status_code == 403
+
+        client.force_login(UserFactory(role=roles.HR))
+        assert client.get(url).status_code == 200
+
+    def test_an_employee_sees_only_their_own_requests_in_the_queue(self, client):
+        from peopleos.apps.people import services
+
+        user, person = self._employee_with_contact()
+        services.request_profile_changes(
+            person=person,
+            requested_by=user,
+            instance=person.contact_detail,
+            changes={"phone": "0805 111 2222"},
+        )
+
+        client.force_login(UserFactory(role=roles.EMPLOYEE))
+        response = client.get(reverse("people.ChangeRequestListView"))
+        assert list(response.context["requests"]) == []

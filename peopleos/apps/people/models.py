@@ -468,3 +468,109 @@ class Assignment(EffectiveDatedModel):
             from django.core.exceptions import ValidationError
 
             raise ValidationError({"reports_to": _("Somebody cannot report to themselves.")})
+
+
+class ChangeRequestStatus(models.TextChoices):
+    PENDING = "PENDING", _("Waiting for HR")
+    APPROVED = "APPROVED", _("Approved")
+    REJECTED = "REJECTED", _("Not approved")
+
+
+class ProfileChangeRequestQuerySet(models.QuerySet):
+    def pending(self) -> "ProfileChangeRequestQuerySet":
+        return self.filter(status=ChangeRequestStatus.PENDING)
+
+    def visible_to(self, user) -> "ProfileChangeRequestQuerySet":
+        """HR sees the queue; everyone else sees only their own requests."""
+        from peopleos.apps.accounts.roles import HR
+
+        if user is None or not user.is_authenticated or not user.is_active:
+            return self.none()
+        if user.is_superuser or user.role == HR:
+            return self.all()
+        return self.filter(requested_by=user)
+
+
+class ProfileChangeRequest(ProjectBaseModel):
+    """An employee asking to change one field of their own record.
+
+    HR confirmed that employees may update certain details "subject to HR
+    approval". That is a queue with a state machine, not an editable form - the
+    record is not touched until somebody accepts the change, and the request
+    survives afterwards as the reason it changed.
+
+    One request per field rather than per form, so HR can accept the new phone
+    number and query the new bank account separately.
+    """
+
+    immutable_fields = ("person", "requested_by", "content_type", "object_id", "field_name")
+
+    person = models.ForeignKey(
+        Person,
+        on_delete=models.CASCADE,
+        related_name="change_requests",
+        verbose_name=_("person"),
+    )
+    requested_by = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.PROTECT,
+        related_name="profile_change_requests",
+        verbose_name=_("requested by"),
+    )
+    content_type = models.ForeignKey(
+        "contenttypes.ContentType",
+        on_delete=models.PROTECT,
+        related_name="+",
+        verbose_name=_("record type"),
+    )
+    object_id = models.UUIDField(verbose_name=_("record"))
+    field_name = models.CharField(max_length=60, verbose_name=_("field"))
+    current_value = models.TextField(
+        blank=True,
+        verbose_name=_("current value"),
+        help_text=_("What the record said when the change was asked for."),
+    )
+    requested_value = models.TextField(blank=True, verbose_name=_("requested value"))
+    status = models.CharField(
+        max_length=10,
+        choices=ChangeRequestStatus.choices,
+        default=ChangeRequestStatus.PENDING,
+        verbose_name=_("status"),
+    )
+    reviewed_by = models.ForeignKey(
+        "accounts.User",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="reviewed_change_requests",
+        verbose_name=_("reviewed by"),
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True, verbose_name=_("reviewed on"))
+    decision_note = models.TextField(
+        blank=True,
+        verbose_name=_("reason"),
+        help_text=_("Required when a change is not approved. The employee is told."),
+    )
+
+    objects = ProfileChangeRequestQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = _("profile change request")
+        ordering = ["-created_date"]
+        indexes = [models.Index(fields=["status", "-created_date"], name="changereq_status_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.person}: {self.field_label} -> {self.requested_value}"
+
+    @property
+    def field_label(self) -> str:
+        """The field's own verbose name, so the queue reads like the form did."""
+        try:
+            model = self.content_type.model_class()
+            return str(model._meta.get_field(self.field_name).verbose_name)
+        except Exception:  # pragma: no cover - a field removed after the request
+            return self.field_name
+
+    @property
+    def is_pending(self) -> bool:
+        return self.status == ChangeRequestStatus.PENDING

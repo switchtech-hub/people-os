@@ -11,12 +11,26 @@ from __future__ import annotations
 import datetime as dt
 from decimal import Decimal
 
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
+from django.core.mail import send_mail
 from django.db import transaction
+from django.template.loader import render_to_string
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from peopleos.apps.core.models import Entity
-from peopleos.apps.people.models import Assignment, Employment, Person, SalaryRecord
+from peopleos.apps.people.models import (
+    Assignment,
+    ChangeRequestStatus,
+    Employment,
+    Person,
+    ProfileChangeRequest,
+    SalaryRecord,
+)
+from peopleos.lib.log import getLogger
+
+logger = getLogger(__name__)
 
 
 @transaction.atomic
@@ -319,3 +333,137 @@ def data_quality_exceptions(*, when: dt.date | None = None) -> list[dict]:
         *_unassigned_people(when),
         *_allocations_not_totalling_100(rows),
     ]
+
+
+@transaction.atomic
+def request_profile_changes(*, person: Person, requested_by, instance, changes: dict) -> list:
+    """Record what an employee wants changed. Change nothing yet.
+
+    Every field is checked against ``self_service.ALLOWED_FIELDS`` here, not only
+    in the form. A form post can name any field it likes, and hiding one in a
+    template is presentation rather than access control.
+
+    Fields whose value is unchanged are skipped, so re-saving a form does not
+    fill the queue with requests to set things to what they already are.
+    """
+    from peopleos.apps.people import self_service
+
+    if instance is None:
+        raise ValidationError(_("There is nothing to change yet."), code="no_record")
+
+    disallowed = [name for name in changes if not self_service.is_allowed(instance, name)]
+    if disallowed:
+        raise ValidationError(
+            _("You cannot ask to change: %(fields)s.") % {"fields": ", ".join(sorted(disallowed))},
+            code="field_not_allowed",
+        )
+
+    content_type = ContentType.objects.get_for_model(instance)
+    # Re-read from the database before comparing. A ModelForm writes the
+    # submitted values onto its instance during validation, so the object handed
+    # in here already carries the new values - comparing against it would find
+    # nothing changed and silently queue nothing at all.
+    stored = type(instance)._base_manager.get(pk=instance.pk)
+    created = []
+    for field_name, requested_value in changes.items():
+        current = str(getattr(stored, field_name, "") or "")
+        requested = str(requested_value or "")
+        if current == requested:
+            continue
+        if ProfileChangeRequest.objects.filter(
+            content_type=content_type,
+            object_id=instance.pk,
+            field_name=field_name,
+            status=ChangeRequestStatus.PENDING,
+        ).exists():
+            raise ValidationError(
+                _("There is already a request waiting for %(field)s.") % {"field": field_name},
+                code="already_pending",
+            )
+        created.append(
+            ProfileChangeRequest.objects.create(
+                person=person,
+                requested_by=requested_by,
+                content_type=content_type,
+                object_id=instance.pk,
+                field_name=field_name,
+                current_value=current,
+                requested_value=requested,
+            )
+        )
+    if not created:
+        raise ValidationError(_("Nothing was changed."), code="no_changes")
+    return created
+
+
+@transaction.atomic
+def approve_profile_change(*, request_obj: ProfileChangeRequest, reviewed_by) -> ProfileChangeRequest:
+    """Apply the change and record who accepted it, and when."""
+    from peopleos.apps.people import self_service
+
+    if not request_obj.is_pending:
+        raise ValidationError(_("That request has already been decided."), code="already_decided")
+
+    instance = request_obj.content_type.get_object_for_this_type(pk=request_obj.object_id)
+    # Checked again on the way in as well as on the way out: a request could have
+    # been written before a field was removed from the allowlist.
+    if not self_service.is_allowed(instance, request_obj.field_name):
+        raise ValidationError(
+            _("%(field)s is no longer a field employees may change.") % {"field": request_obj.field_name},
+            code="field_not_allowed",
+        )
+
+    setattr(instance, request_obj.field_name, request_obj.requested_value)
+    instance.full_clean(exclude=[f.name for f in instance._meta.fields if f.name != request_obj.field_name])
+    instance.save()
+
+    request_obj.status = ChangeRequestStatus.APPROVED
+    request_obj.reviewed_by = reviewed_by
+    request_obj.reviewed_at = timezone.now()
+    request_obj.save()
+    _tell_the_employee(request_obj)
+    return request_obj
+
+
+@transaction.atomic
+def reject_profile_change(*, request_obj: ProfileChangeRequest, reviewed_by, reason: str) -> ProfileChangeRequest:
+    """Decline the change, say why, and tell the person who asked."""
+    if not request_obj.is_pending:
+        raise ValidationError(_("That request has already been decided."), code="already_decided")
+    if not (reason or "").strip():
+        raise ValidationError(_("Give a reason. The employee is told what it says."), code="reason_required")
+
+    request_obj.status = ChangeRequestStatus.REJECTED
+    request_obj.reviewed_by = reviewed_by
+    request_obj.reviewed_at = timezone.now()
+    request_obj.decision_note = reason.strip()
+    request_obj.save()
+    _tell_the_employee(request_obj)
+    return request_obj
+
+
+def _tell_the_employee(request_obj: ProfileChangeRequest) -> None:
+    """Email the outcome. Never let a mail failure undo the decision.
+
+    The decision has been made and recorded by this point; a mail server being
+    unreachable is worth logging loudly and nothing more.
+    """
+    recipient = getattr(request_obj.requested_by, "email", "")
+    if not recipient:
+        return
+    approved = request_obj.status == ChangeRequestStatus.APPROVED
+    subject = (
+        _("Your change to %(field)s was approved") if approved else _("Your change to %(field)s was not approved")
+    ) % {"field": request_obj.field_label}
+    body = render_to_string(
+        "people/email/change_request_decision.txt",
+        {"request": request_obj, "approved": approved},
+    )
+    try:
+        send_mail(str(subject), body, None, [recipient], fail_silently=False)
+    except Exception:  # noqa: BLE001 - deliberately broad; see the docstring
+        logger.exception(
+            "failed to send change request decision request_id=%s status=%s",
+            request_obj.pk,
+            request_obj.status,
+        )

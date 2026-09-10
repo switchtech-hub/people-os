@@ -13,6 +13,23 @@ Format:
 
 ---
 
+## 2026-09-10 — `ProfileChangeRequest` (Festus Oyebami)
+
+- `people/0005_profilechangerequest.py` — one new table.
+- HR confirmed employees may update certain details "subject to HR approval". That is a queue
+  with a state machine, not an editable form: **the record is not touched until somebody
+  accepts the change**, and the request survives afterwards as the reason it changed.
+- **One request per field**, not per form, so HR can accept a new phone number and query a new
+  bank account separately.
+- Holds the value the record carried when the change was asked for, alongside the requested
+  one, so the queue reads as a diff rather than a demand.
+- `person`, `requested_by`, `content_type`, `object_id` and `field_name` are write-once.
+- The set of fields an employee may ask to change lives in `people/self_service.py` as data.
+  It is checked in the form (which builds its fields from it), again in the service before
+  anything is queued, and **a third time on approval** — a request could have been written
+  before a field was taken off the list.
+- Backwards compatible: yes. One new table.
+
 ## 2026-09-10 — `Assignment` (Festus Oyebami)
 
 - `people/0003_assignment.py` and `0004_alter_assignment_options.py` — one new table, plus a
