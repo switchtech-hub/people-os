@@ -19,8 +19,9 @@ Each step has the same shape:
 
 ### A note on specification depth
 
-Stages 0 to 4 are written in full. Stages 5 to 11 are written at stage level with
-their steps named but not yet detailed.
+Stages 0 to 3 are written in full: every step has a branch, a build list and
+acceptance criteria. Stage 4 has its steps named and described but not yet given
+acceptance criteria. Stages 5 to 11 are written at stage level only.
 
 That is deliberate, not laziness. Specifying step-by-step work six months ahead of
 doing it produces detail that is wrong by the time you arrive. **Each stage is written
@@ -424,15 +425,235 @@ do without asking you is a defect. Capture every change as a roadmap edit.
 **Goal:** every contract, certificate and letter filed against the right person, with
 expiry alerts that actually fire.
 
-**Estimate:** 6 days. **HR review:** no (folded into Stage 5).
+**Estimate:** 6 days. **HR review:** no (folded into Stage 5). **Demo to Funso:** yes.
 
-- **3.1** `Document`, `DocumentType`, upload with server-side validation, virus-safe
-  handling, private storage. Never serve a document from a public URL
-- **3.2** Expiry tracking and the alert schedule — 60 / 30 / 7 days
-- **3.3** Employment end dates and probation end dates feeding the same alert engine.
-  The prototype tracked organisational certificates expiring but not a single
-  *employment* end date, with six people on fixed terms
-- **3.4** The document vault views, entity-scoped, with access logging
+This is the stage where the system stops describing people and starts holding evidence.
+A document here is not an attachment; it is what the Group produces when the National
+Industrial Court asks whether due process was followed. The fair-hearing doctrine turns
+on being able to show the query letter, the response and the decision. A vault that
+loses one of the three is worse than no vault, because it looks authoritative.
+
+It is also the stage with the most direct security exposure so far. Until now the worst
+outcome of a scoping bug was seeing a salary. From here it is downloading somebody's
+passport.
+
+### Before you start — inputs you do not have
+
+Ask for these on the day you start. Do not begin 3.1 with placeholders and intend to
+come back.
+
+| Input | From | Blocks |
+|---|---|---|
+| The list of document types actually filed, and which are mandatory per contract type | Phibi | 3.1 |
+| How long each type is kept after an employee leaves | Phibi | 3.1 (the field), 6.4 (the deletion) |
+| Who is notified when each type expires — HR, the line manager, the employee, or several | Phibi | 3.2 |
+| Probation length per contract type | Phibi | 3.3 |
+
+**Do not choose defaults for any of these.** Three months' probation and seven years'
+retention are both plausible and both might be wrong, and a wrong retention period is a
+data protection breach rather than a bug.
+
+### Two decisions to write up, not to settle alone
+
+Both are architecture decisions with a dependency attached, so they follow the
+`docs/adr/` process and get Funso's sign-off before any package is added.
+
+- **Encryption at rest.** `docs/05-SECURITY-AND-DATA-PROTECTION.md` puts this
+  obligation in Stage 3. Volume-level encryption on the platform and
+  application-level encryption of the file field are very different in cost, in
+  key management and in what they actually protect against. Write the ADR first.
+- **Malware scanning.** There is nothing in the stack that scans an upload, and the
+  stage summary's phrase "virus-safe handling" is doing a lot of work. The realistic
+  options are a scanner sidecar, a scanning API, or accepting the risk on the strength
+  of a narrow type allowlist and never serving anything inline. Whichever it is, decide
+  it deliberately and record it — do not quietly implement the third by writing no code.
+
+---
+
+### Step 3.1 — DocumentType, Document and private storage
+
+**Branch:** `feature/POS-3.1-documents`
+**Depends on:** 2.1
+
+**Build**
+- `apps/documents` with `DocumentType` as **configuration, not a hard-coded list**:
+  name, whether it expires, whether it is mandatory, which contract types it applies
+  to, retention period after exit
+- `Document`: person, type, file, issued date, expiry date, uploaded by, the original
+  filename as a display field, content type, size, checksum, and a link to the document
+  it supersedes
+- Server-side upload validation: a content-type allowlist, a size ceiling, and a
+  **magic-number check rather than an extension check**
+- Storage under `MEDIA_ROOT`, which is already `private-media/` and outside anything
+  the web server will serve
+
+**Why the checksum and the supersedes link.** A document that can be replaced in place
+is not evidence. Superseding keeps both versions and the order they arrived in; the
+checksum is how you answer "is this the file that was uploaded in March".
+
+**The things that will go wrong here**
+- **Trusting the extension.** A file named `contract.pdf` is whatever its first bytes
+  say it is. Validate the magic number, and reject when the two disagree rather than
+  believing either one.
+- **SVG and HTML are script containers.** Neither belongs in an allowlist. An SVG
+  rendered inline runs JavaScript in the origin holding everybody's passport.
+- **The filename comes from the uploader.** Store under a generated name; keep the
+  original as a display string only. A filename is a path traversal waiting to happen,
+  and it is also personal data — `Ada Lovelace query letter.pdf` in a log line is a
+  disclosure. `check_no_personal_data_in_logs` will catch the obvious cases; it will
+  not catch a filename you interpolate into a message yourself.
+
+**Acceptance criteria**
+- [ ] A document is stored outside any directory the web server serves, and is not
+      reachable by URL, including by guessing the stored filename
+- [ ] A file whose magic number contradicts its extension is rejected server-side
+- [ ] `.svg` and `.html` are rejected whatever they are named
+- [ ] A file over the size ceiling is rejected with a message that says the limit
+- [ ] The stored name is generated; the original survives only as a display field
+- [ ] No filename, original or generated, appears in any log line
+- [ ] Adding a new `DocumentType` requires no code change and no migration
+- [ ] A document cannot be deleted; superseding it keeps both versions
+- [ ] Retention period is recorded per type, and nothing acts on it yet
+
+**Verify locally yourself**
+Rename an `.html` file to `.pdf` and upload it. Take the stored path out of the
+database and request it directly. Upload something ten times the ceiling with `curl`.
+All three must fail, and the third must fail before the file is fully read.
+
+---
+
+### Step 3.2 — Expiry tracking and the alert schedule
+
+**Branch:** `feature/POS-3.2-expiry-alerts`
+**Depends on:** 3.1
+
+**Build**
+- `ExpiryAlert`: what it concerns, which threshold, who it went to, when it was sent —
+  an alert is a **record**, not only an email
+- A `send_expiry_alerts` management command, idempotent, safe to run every hour
+- Thresholds of 60, 30 and 7 days as configuration
+- Delivery through the existing Mailjet relay, using the pattern in
+  `people/services.py::_tell_the_employee` — a mail failure is logged loudly and
+  changes nothing else
+
+**Why "alerts that actually fire" is the goal and not a figure of speech.** The
+prototype had an expiry column and a dashboard that coloured it red. Nobody is looking
+at the dashboard on the day something turns red. An alert engine that runs only when a
+page is opened is a report.
+
+**The bug this step exists to avoid.** The obvious implementation asks
+`days_until_expiry == 60`. That fires only if the job runs on exactly that day — so a
+deploy, an outage, a scheduler that skipped an hour, and the alert is not late, it never
+happens at all. The rule must be **"on or past the threshold, and not yet alerted at
+this threshold"**, which also makes a re-run safe. Those are the same fix: the state
+lives in the database, not in the calendar.
+
+Two more of the same family:
+- Sixty days computed in UTC and sixty days computed in Africa/Lagos are different days.
+  Pick one, write it down, and test the boundary.
+- Alerts about people who have left, and about superseded documents, are noise that
+  trains everyone to ignore the real ones.
+
+**The decision this step depends on.** Nothing in the stack runs anything on a
+schedule. Whether that is the platform's own cron or something else is an infrastructure
+decision — raise it, do not add a dependency to answer it. Write the command so that it
+does not care how often it is called.
+
+**Acceptance criteria**
+- [ ] Running the command twice in a day sends each alert exactly once
+- [ ] An alert whose day was missed still fires, once, at the next run
+- [ ] Thresholds are configuration; changing them needs no code change
+- [ ] A superseded document raises nothing
+- [ ] A person who has left raises nothing
+- [ ] A mail failure is logged and does not mark the alert as sent, so the next run
+      retries it
+- [ ] Every test uses fixed dates. A test written against `date.today()` passes today
+      and fails in sixty days, in CI, with nobody having touched the code
+
+---
+
+### Step 3.3 — Employment and probation dates on the same engine
+
+**Branch:** `feature/POS-3.3-end-date-alerts`
+**Depends on:** 3.2
+
+**Build**
+- Generalise the alert engine so it takes anything with a date that matters, not only
+  a `Document`
+- `Employment.end_date` and `Employment.probation_end_date` feed it. Both fields
+  already exist — this step gives them consequences
+- One "what expires in the next 90 days" view listing every kind together
+
+**Why.** The prototype tracked organisational certificates expiring and not a single
+employment end date, while six people were on fixed terms. A contract that ends without
+anyone noticing is not an administrative slip: the person keeps working, nobody knows
+what their status is, and the Group's position if it is ever tested is that it did not
+know either.
+
+Probation is the same shape. A probation period that ends without a decision has, in
+practice, been passed — but with nothing written down to say so.
+
+**Acceptance criteria**
+- [ ] A fixed-term employment nearing its end raises alerts on the same 60/30/7 schedule
+- [ ] A probation end raises a decision alert to the line manager and to HR
+- [ ] Adding a fourth kind of expiring thing requires no change to the sending code
+- [ ] An employment with no end date raises nothing, ever, including on the day it
+      is created
+- [ ] The 90-day view lists documents, contract ends and probation ends together, in
+      date order, in a constant number of queries
+
+---
+
+### Step 3.4 — The vault views
+
+**Branch:** `feature/POS-3.4-vault-views`
+**Depends on:** 3.1, 1.4
+
+**Build**
+- A person's document list, entity-scoped
+- Upload, and supersede
+- A download view that resolves the document through `visible_to()`, checks the
+  permission, writes the access log and then streams the file
+- The expiring-soon list from 3.3, as a view
+
+**This is the most dangerous view in the system so far.** Read it twice.
+
+- Resolve the document through the scoped queryset. `get_object_or_404(Document,
+  pk=...)` with a permission check bolted on afterwards is the bug, and it is the
+  easiest one in this codebase to write by accident.
+- **404, not 403, for a document outside your scope.** A 403 confirms the document
+  exists, which for a disciplinary file is itself the disclosure. 403 is for the wrong
+  *kind* of access; 404 is for the wrong *row*. It is the first rule in
+  `docs/05-SECURITY-AND-DATA-PROTECTION.md` §1, and the security tests enforce it.
+- A download is the definition of a sensitive read. `SensitiveReadLogMixin`, one row,
+  every time.
+- **Log the denials too.** Somebody enumerating document ids is the single clearest
+  signal of an insider problem this system can produce, and it is invisible if only
+  successes are recorded.
+- `Content-Disposition: attachment`, always. Never inline.
+
+**Acceptance criteria**
+- [ ] A user cannot download a document belonging to a person outside their scope by
+      supplying its pk, and receives 404 rather than 403
+- [ ] Every successful download writes exactly one `AccessLog` row
+- [ ] Every denied attempt writes one too
+- [ ] The list view's query count does not grow with the number of documents
+- [ ] Superseding preserves the previous version and its access history
+- [ ] `view_security_tests.py` covers every view in the app, one permitted role and
+      at least one denied role each
+- [ ] An employee can see their own documents and no one else's
+
+**Verify locally yourself**
+Sign in as an employee in one entity. Take a document pk belonging to another entity
+straight out of the database and request it. You must get a 404, and there must be a
+row in the access log saying you tried.
+
+---
+
+**→ Stage 3 has no HR review of its own.** It is demonstrated to Funso and reviewed
+with Phibi as part of Stage 5, where documents and the disciplinary process meet. If
+the document types turn out to be wrong, that is where it will surface — which is why
+they come from her in writing before 3.1 rather than after 3.4.
 
 ---
 
