@@ -136,11 +136,11 @@ Sign in as each account and try to reach the same page.
 | Page | director | hr | finance | lead | employee | norole |
 |---|---|---|---|---|---|---|
 | Dashboard | 200 | 200 | 200 | 200 | 200 | **403** |
-| Register | 200 | 200 | **403** | 200 | 200 | **403** |
-| My record | 200 | 200 | **403** | 200 | 200 | **403** |
-| Amara Eze's record | 200 | 200 | 403 | **404** | 200 | 403 |
-| Ngozi Achebe's record | 200 | 200 | 403 | 200 | **404** | 403 |
-| Kelechi Umeh (GX) | 200 | 200 | 403 | **404** | **404** | 403 |
+| Register | 200 | 200 | 200 | 200 | 200 | **403** |
+| My record | 200 | 200 | 200 | 200 | 200 | **403** |
+| Amara Eze's record | 200 | 200 | **404** | **404** | 200 | 403 |
+| Ngozi Achebe's record | 200 | 200 | **404** | 200 | **404** | 403 |
+| Kelechi Umeh (GX) | 200 | 200 | **404** | **404** | **404** | 403 |
 | Org chart | 200 | 200 | 200 | 200 | 200 | **403** |
 | Reporting structure | 200 | 200 | 403 | 403 | 403 | 403 |
 | Add someone | **403** | 200 | 403 | 403 | 403 | 403 |
@@ -156,12 +156,17 @@ itself a disclosure.
 **The Executive Director cannot add people.** He sees everything and creates
 nothing. If that is wrong, say so — it is one line in the role table.
 
-**And the one that is wrong today: Finance.** Sign in as `finance@demo.test` and
-try **My record**. You are refused your own record. Finance holds the permission
-to view employment and salary, but its scope is narrowed to itself, so it can
-see one employment out of sixteen. Roles are mutually exclusive, so a Finance
-user is *only* Finance and loses employee self-service. **This needs a decision
-from you**, and it is written up in `docs/08-WHAT-IS-BUILT.md`.
+**And the interesting one: Finance.** Sign in as `finance@demo.test`. You get
+your own record and nothing else — the register holds exactly one row. Finance
+holds the permission to see pay, but its scope stops at itself, so it reaches no
+salary but its own. That is deliberate: the only route to a salary today runs
+through the personal record, and Finance has no business in personal files. Pay
+arrives properly in Stage 9 as a payroll view — a name and a figure, not a
+record.
+
+**Judge whether that is right.** Finance cannot currently reconcile a payroll
+against this system at all. If that blocks Victory before Stage 9, say so and it
+moves up the roadmap.
 
 ---
 

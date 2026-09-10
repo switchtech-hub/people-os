@@ -114,15 +114,22 @@ Also built:
 
 ## Known gaps, stated plainly
 
-**Finance cannot currently do anything.** The role holds `view_employment` and
-`view_salaryrecord`, but `Person.visible_to()` narrows Finance to their own
-record — so Finance can see one employment out of sixteen. Roles are also
-mutually exclusive, so a Finance user has no `view_person` at all and cannot
-open their own staff record. Either Finance needs group-wide scope, or
-self-service permissions belong to every signed-in user rather than to the
-Employee role. **This is an access-model decision, not a bug fix, and it is
-Funso's to make.** Stage 9 (Pay) is where Finance's access was scheduled to
-arrive, so it may be deliberate — but it should be deliberate on purpose.
+**Finance reaches pay in Stage 9, not before.** Finance holds
+`view_employment` and `view_salaryrecord`, but its scope is a single row — its
+own — so it sees one employment out of sixteen. That is deliberate: the only
+route to a salary today runs through the personal record, and Finance has no
+business in personal files. Stage 9 gives it a payroll view instead: a name and
+a figure, not the record.
+
+A Finance user can now open **their own** record, which they could not before.
+Being the Finance Officer does not stop you being an employee with a phone
+number and a next of kin.
+
+One consequence worth knowing. Finance holds the salary permission, so the only
+thing standing between Finance and a stranger's pay is scope, and scope alone —
+the single place in the system where the most sensitive field is protected by
+one control rather than two. `test_finance_scope_is_itself_and_must_stay_that_way`
+fails loudly if anyone widens it, and says why.
 
 **The dashboard is still the Step 1.1 placeholder.** The sidebar navigation
 works and reaches everything, but the landing page says the register "follows"

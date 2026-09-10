@@ -19,6 +19,7 @@ from peopleos.apps.people.factories import (
     PersonFactory,
     StatutoryIdentityFactory,
 )
+from peopleos.apps.people.models import Person
 
 pytestmark = pytest.mark.django_db
 
@@ -35,10 +36,17 @@ class TestListView:
         client.force_login(UserFactory(role=roles.HR))
         assert client.get(reverse(self.URL)).status_code == 200
 
-    def test_finance_is_refused(self, client):
-        """Finance holds pay data and has no business in personal files."""
-        client.force_login(UserFactory(role=roles.FINANCE))
-        assert client.get(reverse(self.URL)).status_code == 403
+    def test_finance_sees_a_list_of_exactly_themselves(self, client):
+        """Finance has no business in anyone else's personal file, and does not
+        reach one: the register is open to it, and contains one row."""
+        user = UserFactory(role=roles.FINANCE)
+        mine = PersonFactory(user=user, legal_name="Ada Example")
+        PersonFactory(legal_name="Someone Else")
+
+        client.force_login(user)
+        rows = client.get(reverse(self.URL)).context["object_list"]
+
+        assert list(rows) == [mine]
 
     def test_a_user_with_no_role_is_refused(self, client):
         client.force_login(UserFactory(can_access=False))
@@ -80,9 +88,14 @@ class TestDetailView:
         client.force_login(UserFactory(role=roles.TEAM_LEAD))
         assert client.get(self._url(PersonFactory())).status_code == 404
 
-    def test_finance_is_refused_before_scope_is_even_considered(self, client):
+    def test_finance_cannot_open_a_stranger(self, client):
+        """404 rather than 403, because it is the row that is out of reach.
+
+        Finance may look at person records - it is an employee with a record of
+        its own - but only at the one record its scope allows.
+        """
         client.force_login(UserFactory(role=roles.FINANCE))
-        assert client.get(self._url(PersonFactory())).status_code == 403
+        assert client.get(self._url(PersonFactory())).status_code == 404
 
 
 class TestWhichSectionsAreShown:
@@ -220,22 +233,43 @@ class TestSalaryIsNeverVisibleToATeamLead:
         body = client.get(reverse("people.PersonDetailView", kwargs={"pk": person.pk})).content.decode()
         assert "7777777" in body
 
-    def test_finance_holds_the_salary_permission_but_has_no_route_to_it_yet(self, client):
-        """Finance may see pay and may not see personal files, and today the only
-        route to pay runs through the personal file. So it is refused here, and
-        gets its own way in at Stage 9 - a payroll view showing a name and a
-        figure, not the record. The permission is granted now so the role table
-        stays the single statement of who may see what.
+    def test_finance_holds_the_salary_permission_but_has_no_route_to_anyone_elses(self, client):
+        """Finance may see pay, and today the only route to pay runs through the
+        personal record. It gets a proper way in at Stage 9 - a payroll view
+        showing a name and a figure, not the record.
+
+        Until then the thing standing between Finance and a stranger's salary is
+        scope, and only scope. Finance holds the permission, so this is the one
+        place in the system where the most sensitive field on the record is
+        protected by a single control rather than two. That is why
+        test_finance_scope_is_itself_and_must_stay_that_way exists.
         """
         person, _ = self._person_with_salary()
         finance = UserFactory(role=roles.FINANCE)
 
         assert finance.has_perm("people.view_salaryrecord") is True
-        assert finance.has_perm("people.view_person") is False
 
         client.force_login(finance)
         response = client.get(reverse("people.PersonDetailView", kwargs={"pk": person.pk}))
-        assert response.status_code == 403
+        assert response.status_code == 404
+
+    def test_finance_scope_is_itself_and_must_stay_that_way(self):
+        """A guard on a coupling, not a restatement of visible_to.
+
+        Finance holds view_person, view_contactdetail, view_nextofkin,
+        view_statutoryidentity and view_salaryrecord. Every one of those is safe
+        only because its scope is a single row - its own. Widen this scope and
+        Finance silently acquires everybody's personal file and everybody's pay,
+        with no other test failing to say so.
+
+        If you are here because this test broke: that is the question you have
+        to answer first, in accounts/roles.py, before changing this line.
+        """
+        finance = UserFactory(role=roles.FINANCE)
+        mine = PersonFactory(user=finance)
+        PersonFactory.create_batch(3)
+
+        assert list(Person.objects.visible_to(finance)) == [mine]
 
 
 class TestEmploymentActions:

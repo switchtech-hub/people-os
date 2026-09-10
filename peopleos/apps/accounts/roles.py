@@ -116,9 +116,25 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
     FINANCE: (
         "accounts.access_application",
         "core.view_entity",
-        # Employment and pay, which are Finance's business. No personal file:
-        # no contact details, no next of kin, no statutory identity. Bank
-        # details become reachable in Stage 9 through a payroll view.
+        # Their own record, like anybody else who signs in. Being the Finance
+        # Officer does not stop you being an employee with a phone number and a
+        # next of kin, and a role that cannot open its own record is a role
+        # nobody can use.
+        #
+        # These are safe only because FINANCE's scope is itself: see
+        # PersonQuerySet.visible_to. If that ever widens, these four lines hand
+        # Finance everybody's personal file, which is precisely what the role is
+        # meant not to have. test_finance_scope_is_itself_and_must_stay_that_way
+        # fails if anyone tries.
+        "people.view_person",
+        "people.view_contactdetail",
+        "people.view_nextofkin",
+        "people.view_statutoryidentity",
+        # Employment and pay, which are Finance's business. Still no route into
+        # anyone else's file: the only way to a salary today runs through the
+        # personal record, and Finance's scope stops at itself. Pay arrives
+        # properly in Stage 9 as a payroll view - a name and a figure, not a
+        # record.
         "people.view_employment",
         "people.view_salaryrecord",
         "people.view_assignment",

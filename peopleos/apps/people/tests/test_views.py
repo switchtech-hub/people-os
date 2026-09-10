@@ -155,12 +155,23 @@ class TestNavigation:
         body = client.get(reverse("core.HomeView")).content.decode()
         assert f'href="{reverse("people.PersonListView")}"' in body
 
-    def test_the_register_does_not_appear_for_finance(self, client):
-        """Matched on the exact href: /people/ is a prefix of /people/org-chart/,
-        which Finance may see, so a substring check would pass by accident."""
-        client.force_login(UserFactory(role=roles.FINANCE))
+    def test_the_register_appears_for_finance_but_holds_only_themselves(self, client):
+        """Finance signs in as an employee too, and sees its own record like one.
+
+        Matched on the exact href: /people/ is a prefix of /people/org-chart/,
+        so a substring check would pass by accident.
+        """
+        user = UserFactory(role=roles.FINANCE)
+        PersonFactory(user=user, legal_name="Ada Example")
+        PersonFactory(legal_name="Somebody Else")
+        client.force_login(user)
+
         body = client.get(reverse("core.HomeView")).content.decode()
-        assert f'href="{reverse("people.PersonListView")}"' not in body
+        assert f'href="{reverse("people.PersonListView")}"' in body
+
+        register = client.get(reverse("people.PersonListView")).content.decode()
+        assert "Ada Example" in register
+        assert "Somebody Else" not in register
 
     def test_the_reporting_structure_report_is_only_offered_to_hr_and_the_ed(self, client):
         for role, expected in (
