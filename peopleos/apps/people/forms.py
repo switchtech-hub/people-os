@@ -6,6 +6,7 @@ from django import forms
 from django.utils.translation import gettext_lazy as _
 
 from peopleos.apps.core.models import Department, Entity
+from peopleos.apps.people import services
 from peopleos.apps.people.choices import ContractType
 from peopleos.apps.people.models import BankAccount, ContactDetail, NextOfKin, Person
 
@@ -54,6 +55,25 @@ class BankAccountForm(BootstrapFormMixin, forms.ModelForm):
     class Meta:
         model = BankAccount
         fields = ["bank_name", "account_name", "account_number"]
+
+
+class IssueLoginForm(BootstrapFormMixin, forms.Form):
+    """Give somebody a way in. No password field, on purpose.
+
+    Nobody should be able to type a colleague's password. An account whose
+    password somebody else has seen is not that person's account, and a
+    temporary one gets spoken aloud, written in a message and reused.
+    """
+
+    email = forms.EmailField(
+        label=_("work email address"),
+        help_text=_("Where the invitation goes, and what they sign in with."),
+    )
+    role = forms.ChoiceField(
+        label=_("role"),
+        choices=[(r, r.replace("_", " ").title()) for r in services.ROLES_HR_MAY_GRANT],
+        help_text=_("HR, Finance and Executive Director accounts are granted by the technology team."),
+    )
 
 
 class StartEmploymentForm(BootstrapFormMixin, forms.Form):

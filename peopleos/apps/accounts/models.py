@@ -174,6 +174,44 @@ class EntityMembership(ProjectBaseModel):
         return f"{self.user} \u2192 {self.entity}"
 
 
+class Invitation(ProjectBaseModel):
+    """One invitation to set a password and start using People OS.
+
+    A row per send, not per user. Resending writes another, so the record
+    answers "how many times was this person asked, by whom, and where did it
+    go" - which matters when somebody says they never received it.
+
+    ``sent_to`` is stored rather than read back off the user, because an
+    address can be corrected afterwards and the question a month later is where
+    the message actually went.
+
+    No token is held here. The link is built from Django's password-reset
+    token, which is derived from the password hash and the last login, so it
+    stops working the moment it is used. Storing a token would mean holding
+    something that grants access to an account.
+    """
+
+    user = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.CASCADE,
+        related_name="invitations",
+        verbose_name=_("user"),
+    )
+    sent_to = models.EmailField(verbose_name=_("sent to"))
+
+    class Meta:
+        verbose_name = _("invitation")
+        verbose_name_plural = _("invitations")
+        ordering = ["-created_date"]
+
+    def __str__(self) -> str:
+        return f"{self.sent_to} on {self.created_date:%d %b %Y}"
+
+    def can_be_deleted(self) -> bool:
+        """An invitation is evidence that access was granted."""
+        return False
+
+
 class AccessLogQuerySet(models.QuerySet):
     def for_object(self, obj) -> "AccessLogQuerySet":
         """Every recorded read of one particular record."""

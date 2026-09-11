@@ -7,12 +7,14 @@ holds ``view_person`` and still cannot open a stranger's file.
 
 import datetime as dt
 
+from django.contrib.auth.models import Permission
 from django.urls import reverse
 
 import pytest
 
 from peopleos.apps.accounts import roles
 from peopleos.apps.accounts.factories import UserFactory
+from peopleos.apps.accounts.models import User
 from peopleos.apps.people.factories import (
     ContactDetailFactory,
     NextOfKinFactory,
@@ -599,5 +601,81 @@ class TestRecordingAJoinersDetails:
 
     def test_an_anonymous_visitor_is_sent_to_sign_in(self, client):
         response = client.get(self._urls(self._person())["contact"])
+        assert response.status_code == 302
+        assert "/accounts/login/" in response["Location"]
+
+
+class TestIssuingALogin:
+    """Creating an account for somebody is the most consequential thing HR does
+    in this system. It is the only action that hands another human a way in."""
+
+    def _person(self):
+        return PersonFactory(legal_name="Ada Example")
+
+    def test_hr_may_open_the_form(self, client):
+        client.force_login(UserFactory(role=roles.HR))
+        assert client.get(reverse("people.IssueLoginView", kwargs={"pk": self._person().pk})).status_code == 200
+
+    @pytest.mark.parametrize("role", [roles.EMPLOYEE, roles.TEAM_LEAD, roles.FINANCE, roles.EXECUTIVE_DIRECTOR])
+    def test_nobody_else_may_create_an_account(self, client, role):
+        """Including the Executive Director. He sees everything and creates
+        nothing - a role that can mint accounts can mint one for itself."""
+        client.force_login(UserFactory(role=role))
+        url = reverse("people.IssueLoginView", kwargs={"pk": self._person().pk})
+        assert client.get(url).status_code == 403
+
+    def test_hr_cannot_grant_a_role_that_sees_the_whole_group(self, client):
+        """Posting the field directly, not choosing it from the form.
+
+        HR minting an Executive Director account would let one role create
+        another that can see everything. The form does not offer it; this is
+        the check that matters, because a post can name any value it likes.
+        """
+        person = self._person()
+        client.force_login(UserFactory(role=roles.HR))
+
+        response = client.post(
+            reverse("people.IssueLoginView", kwargs={"pk": person.pk}),
+            {"email": "new.joiner@example.test", "role": roles.EXECUTIVE_DIRECTOR},
+        )
+
+        assert response.status_code == 200
+        person.refresh_from_db()
+        assert person.user_id is None
+        assert not User.objects.filter(email="new.joiner@example.test").exists()
+
+    def test_the_permission_alone_does_not_reach_a_person_out_of_scope(self, client):
+        """Holding add_user says you may create accounts. It does not say for
+        whom - that is scope, and the view resolves the person through it.
+
+        HR's own scope is the whole group, so HR is never refused here. This
+        uses a user holding the permission and nothing else, which is the only
+        way to show the two controls are in fact separate.
+        """
+        stranger = self._person()
+        user = UserFactory(can_access=True)
+        user.user_permissions.add(Permission.objects.get(content_type__app_label="accounts", codename="add_user"))
+        client.force_login(user)
+
+        url = reverse("people.IssueLoginView", kwargs={"pk": stranger.pk})
+        assert client.get(url).status_code == 404
+
+    def test_resending_is_a_post_not_a_get(self, client):
+        """A link that sends email is a link a crawler can pull."""
+        person = self._person()
+        client.force_login(UserFactory(role=roles.HR))
+
+        url = reverse("people.ResendInvitationView", kwargs={"pk": person.pk})
+        assert client.get(url).status_code == 405
+
+    def test_an_employee_cannot_resend_anybodys_invitation(self, client):
+        person = self._person()
+        client.force_login(UserFactory(role=roles.EMPLOYEE))
+
+        url = reverse("people.ResendInvitationView", kwargs={"pk": person.pk})
+        assert client.post(url).status_code == 403
+
+    def test_an_anonymous_visitor_is_sent_to_sign_in(self, client):
+        response = client.get(reverse("people.IssueLoginView", kwargs={"pk": self._person().pk}))
         assert response.status_code == 302
         assert "/accounts/login/" in response["Location"]

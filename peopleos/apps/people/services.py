@@ -10,15 +10,22 @@ from __future__ import annotations
 
 import datetime as dt
 from decimal import Decimal
+from urllib.parse import urljoin
 
+from django.contrib.auth.tokens import default_token_generator
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.db import transaction
 from django.template.loader import render_to_string
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 from django.utils.translation import gettext_lazy as _
 
+from peopleos.apps.accounts.models import Invitation, User
+from peopleos.apps.accounts.roles import EMPLOYEE, TEAM_LEAD
 from peopleos.apps.core.models import Entity
 from peopleos.apps.people.models import (
     Assignment,
@@ -440,6 +447,76 @@ def reject_profile_change(*, request_obj: ProfileChangeRequest, reviewed_by, rea
     request_obj.save()
     _tell_the_employee(request_obj)
     return request_obj
+
+
+#: Roles HR may grant when issuing a login.
+#:
+#: Not the group-wide ones. HR creating an Executive Director account would let
+#: one role mint another that can see everything, which is the shape of every
+#: privilege-escalation bug ever written. Those are granted by a superuser in
+#: the admin, deliberately and rarely.
+ROLES_HR_MAY_GRANT = (EMPLOYEE, TEAM_LEAD)
+
+
+def issue_login(*, person: Person, email: str, role: str, issued_by, base_url: str) -> "Invitation":
+    """Give somebody a way in, without anybody else ever knowing their password.
+
+    The account is created with no usable password. The invitation carries a
+    link built from Django's password-reset token, so the employee sets it
+    themselves and the link stops working once they have. Nobody types a
+    colleague's password, and no temporary one is ever spoken aloud or reused.
+    """
+    if person.user_id is not None:
+        raise ValidationError(
+            _("%(person)s already has a login. Send them the reset link instead.") % {"person": person},
+            code="already_has_login",
+        )
+    if role not in ROLES_HR_MAY_GRANT:
+        raise ValidationError(
+            _("%(role)s is not a role that can be granted here.") % {"role": role},
+            code="role_not_grantable",
+        )
+
+    email = email.strip().lower()
+    if User.objects.filter(email__iexact=email).exists():
+        raise ValidationError(
+            _("%(email)s already belongs to an account.") % {"email": email},
+            code="email_taken",
+        )
+
+    user = User.objects.create_user(email=email, full_name=person.display_name)
+    user.assign_role(role)
+    person.user = user
+    person.save(update_fields=["user", "modified_date", "modified_user"])
+
+    return send_invitation(user=user, issued_by=issued_by, base_url=base_url)
+
+
+def send_invitation(*, user, issued_by, base_url: str) -> "Invitation":
+    """Send, and record that we sent. Resending writes another row."""
+    invitation = Invitation.objects.create(user=user, sent_to=user.email, created_user=issued_by)
+
+    path = reverse(
+        "accounts.PasswordResetConfirmView",
+        kwargs={
+            "uidb64": urlsafe_base64_encode(force_bytes(user.pk)),
+            "token": default_token_generator.make_token(user),
+        },
+    )
+    context = {"full_name": user.full_name, "link": urljoin(base_url, path)}
+    try:
+        send_mail(
+            subject=render_to_string("registration/invitation_subject.txt").strip(),
+            message=render_to_string("registration/invitation_email.txt", context),
+            from_email=None,
+            recipient_list=[user.email],
+        )
+    except OSError:
+        # The account exists and the invitation is recorded either way. A mail
+        # server being unreachable is worth shouting about and nothing more -
+        # undoing the account would lose the audit trail of having made it.
+        logger.exception("Could not send an invitation. The account was created; resend it.")
+    return invitation
 
 
 def _tell_the_employee(request_obj: ProfileChangeRequest) -> None:

@@ -169,3 +169,18 @@ names to attnames. Worst kind of failure for a control like this: everything loo
 - Also applies the django-axes migrations (`axes.0001`–`0010`), which add its own
   `AccessAttempt`, `AccessLog` and `AccessFailureLog` tables.
 - Backwards compatible: yes. No columns added, altered or dropped on existing tables.
+
+## 2026-09-11 — `Invitation` (Festus Oyebami)
+
+- Adds `accounts.Invitation`: one row per invitation sent, with the address it went to.
+  `created_user` and `created_date` from `ProjectBaseModel` record who sent it and when,
+  so resending writes another row rather than overwriting the first — the record answers
+  "how many times was this person asked, and where did it go".
+- `sent_to` is stored rather than read back off the user, because an address can be
+  corrected afterwards and the question a month later is where the message actually went.
+- **No token is stored.** The link is built from Django's password-reset token, derived
+  from the password hash and last login, so it expires on use. Holding a token in a table
+  would mean holding something that grants access to an account.
+- `can_be_deleted()` returns `False` — an invitation is evidence that access was granted.
+- Migration `accounts/0005_invitation.py` — one new table, no changes to existing ones.
+- Backwards compatible: yes.

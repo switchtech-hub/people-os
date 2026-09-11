@@ -1,0 +1,13 @@
+{% autoescape off %}{% load i18n %}{% blocktrans trimmed %}Hello {{ full_name }},{% endblocktrans %}
+
+{% blocktrans trimmed %}An account has been created for you on Greenswitch People OS, where the Group keeps its staff records.{% endblocktrans %}
+
+{% trans "Open this link to choose your password and sign in:" %}
+{{ link }}
+
+{% blocktrans trimmed %}The link can be used once and expires in 24 hours. If it has expired, ask HR to send another.{% endblocktrans %}
+
+{% blocktrans trimmed %}Nobody else knows your password, including the person who set up the account. If you did not expect this email, tell the technology team.{% endblocktrans %}
+
+{% trans "Greenswitch People OS" %}
+{% endautoescape %}

@@ -20,9 +20,10 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.core.exceptions import ValidationError
 from django.db.models import QuerySet
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
+from django.utils.translation import gettext_lazy as _
 from django.utils.translation import ngettext
 from django.views.generic import CreateView, DetailView, FormView, ListView, TemplateView, UpdateView, View
 
@@ -35,6 +36,7 @@ from peopleos.apps.people.forms import (
     ChangeSalaryForm,
     ContactDetailForm,
     EndEmploymentForm,
+    IssueLoginForm,
     NextOfKinForm,
     PersonForm,
     RejectChangeForm,
@@ -96,6 +98,9 @@ class PersonDetailView(
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context = super().get_context_data(**kwargs)
         context["next_of_kin"] = self.object.next_of_kin.all()
+        invitations = self.object.user.invitations.all() if self.object.user_id else []
+        context["last_invitation"] = invitations[0] if invitations else None
+        context["invitation_count"] = len(invitations)
         context["employments"] = (
             self.object.employments.select_related("employer")
             .prefetch_related("salary_records")
@@ -311,6 +316,47 @@ class EditNextOfKinView(LoginRequiredMixin, PermissionRequiredMixin, PersonSecti
     def get_object(self, queryset: QuerySet | None = None) -> Any:
         """Scoped through the person, so a kin id from another record is 404."""
         return get_object_or_404(NextOfKin, pk=self.kwargs["kin_pk"], person=self.person)
+
+
+class IssueLoginView(LoginRequiredMixin, PermissionRequiredMixin, PersonSectionEditorMixin, FormView):
+    """Create an account for somebody and invite them to set their own password."""
+
+    template_name = "people/person_section_form.html"
+    permission_required = "accounts.add_user"
+    form_class = IssueLoginForm
+    section_label = "Give a login to"
+
+    def form_valid(self, form):  # type: ignore[no-untyped-def]
+        try:
+            services.issue_login(
+                person=self.person,
+                email=form.cleaned_data["email"],
+                role=form.cleaned_data["role"],
+                issued_by=self.request.user,
+                base_url=self.request.build_absolute_uri("/"),
+            )
+        except ValidationError as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        messages.success(self.request, _("Account created and the invitation sent."))
+        return super().form_valid(form)
+
+
+class ResendInvitationView(LoginRequiredMixin, PermissionRequiredMixin, PersonSectionEditorMixin, View):
+    """Send the invitation again. The link lasts a day, and people are away."""
+
+    permission_required = "accounts.add_user"
+
+    def post(self, request, *args: Any, **kwargs: Any) -> HttpResponse:
+        if self.person.user_id is None:
+            raise Http404("This person has no account to invite.")
+        services.send_invitation(
+            user=self.person.user,
+            issued_by=request.user,
+            base_url=request.build_absolute_uri("/"),
+        )
+        messages.success(request, _("Invitation sent again."))
+        return redirect("people.PersonDetailView", pk=self.person.pk)
 
 
 class SetAssignmentsView(LoginRequiredMixin, PermissionRequiredMixin, PersonActionMixin, FormView):
