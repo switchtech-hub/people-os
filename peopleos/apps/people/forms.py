@@ -7,7 +7,7 @@ from django.utils.translation import gettext_lazy as _
 
 from peopleos.apps.core.models import Department, Entity
 from peopleos.apps.people.choices import ContractType
-from peopleos.apps.people.models import Person
+from peopleos.apps.people.models import BankAccount, ContactDetail, NextOfKin, Person
 
 
 class BootstrapFormMixin:
@@ -27,6 +27,33 @@ class PersonForm(BootstrapFormMixin, forms.ModelForm):
         model = Person
         fields = ["legal_name", "preferred_name", "date_of_birth", "gender", "is_active"]
         widgets = {"date_of_birth": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
+
+
+class ContactDetailForm(BootstrapFormMixin, forms.ModelForm):
+    """HR completing a joiner's contact details.
+
+    The employee edits the same fields through a change request; HR edits them
+    directly, because somebody has to be able to write the first version. The
+    field list is the same in both places on purpose - see `self_service`.
+    """
+
+    class Meta:
+        model = ContactDetail
+        fields = ["personal_email", "phone", "alternative_phone", "residential_address", "preferred_contact"]
+        widgets = {"residential_address": forms.Textarea(attrs={"rows": 3})}
+
+
+class NextOfKinForm(BootstrapFormMixin, forms.ModelForm):
+    class Meta:
+        model = NextOfKin
+        fields = ["full_name", "relationship", "phone", "alternative_phone", "email", "address", "is_primary"]
+        widgets = {"address": forms.Textarea(attrs={"rows": 3})}
+
+
+class BankAccountForm(BootstrapFormMixin, forms.ModelForm):
+    class Meta:
+        model = BankAccount
+        fields = ["bank_name", "account_name", "account_number"]
 
 
 class StartEmploymentForm(BootstrapFormMixin, forms.Form):

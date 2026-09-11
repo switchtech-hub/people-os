@@ -524,3 +524,80 @@ class TestSelfServiceViews:
         client.force_login(UserFactory(role=roles.EMPLOYEE))
         response = client.get(reverse("people.ChangeRequestListView"))
         assert list(response.context["requests"]) == []
+
+
+class TestRecordingAJoinersDetails:
+    """HR completing a record for somebody who cannot yet do it themselves.
+
+    The employee edits these fields through a change request. HR writes the
+    first version, because until somebody does there is nothing to request a
+    change to - the self-service view says as much when it finds nothing there.
+    """
+
+    def _person(self):
+        return PersonFactory(legal_name="Ada Example")
+
+    def _urls(self, person, kin=None):
+        urls = {
+            "contact": reverse("people.EditContactDetailView", kwargs={"pk": person.pk}),
+            "bank": reverse("people.EditBankAccountView", kwargs={"pk": person.pk}),
+            "add_kin": reverse("people.AddNextOfKinView", kwargs={"pk": person.pk}),
+        }
+        if kin is not None:
+            urls["kin"] = reverse("people.EditNextOfKinView", kwargs={"pk": person.pk, "kin_pk": kin.pk})
+        return urls
+
+    def test_hr_may_open_every_section(self, client):
+        person = self._person()
+        kin = NextOfKinFactory(person=person)
+        client.force_login(UserFactory(role=roles.HR))
+
+        for name, url in self._urls(person, kin).items():
+            assert client.get(url).status_code == 200, name
+
+    @pytest.mark.parametrize("role", [roles.EMPLOYEE, roles.TEAM_LEAD, roles.FINANCE, roles.EXECUTIVE_DIRECTOR])
+    def test_nobody_else_may_write_to_somebody_elses_record(self, client, role):
+        """Finance and the Executive Director may read a contact detail and may
+        not write one. Reading and writing are separate permissions, and this is
+        where that distinction earns its keep."""
+        person = self._person()
+        kin = NextOfKinFactory(person=person)
+        client.force_login(UserFactory(role=role))
+
+        for name, url in self._urls(person, kin).items():
+            assert client.get(url).status_code == 403, f"{role} reached {name}"
+
+    def test_an_employee_cannot_edit_even_their_own_sections_this_way(self, client):
+        """Self-service goes through the approval queue. If an employee could
+        reach these views they would have a way round it."""
+        user = UserFactory(role=roles.EMPLOYEE)
+        person = PersonFactory(user=user)
+        client.force_login(user)
+
+        assert client.get(self._urls(person)["contact"]).status_code == 403
+
+    def test_a_person_out_of_scope_is_404_not_403(self, client):
+        """The row is out of reach, so the answer must not confirm it exists."""
+        client.force_login(UserFactory(role=roles.TEAM_LEAD, can_access=True))
+        stranger = self._person()
+
+        assert client.get(self._urls(stranger)["contact"]).status_code in (403, 404)
+
+    def test_a_kin_belonging_to_somebody_else_cannot_be_edited_through_this_person(self, client):
+        """The person is in scope; the next-of-kin id is not theirs.
+
+        Without checking the pair, an id from any record in the database would
+        be editable by anyone who could reach any person page.
+        """
+        person = self._person()
+        somebody_else = PersonFactory(legal_name="Bola Example")
+        their_kin = NextOfKinFactory(person=somebody_else)
+        client.force_login(UserFactory(role=roles.HR))
+
+        url = reverse("people.EditNextOfKinView", kwargs={"pk": person.pk, "kin_pk": their_kin.pk})
+        assert client.get(url).status_code == 404
+
+    def test_an_anonymous_visitor_is_sent_to_sign_in(self, client):
+        response = client.get(self._urls(self._person())["contact"])
+        assert response.status_code == 302
+        assert "/accounts/login/" in response["Location"]

@@ -415,6 +415,63 @@ is authoritative for `Employment`.
 - [ ] Phibi has signed off the exception report, entity by entity, in writing
 - [ ] Running the import twice changes nothing the second time
 
+### Step 2.6 — Recording a joiner's details
+
+**Branch:** `feature/POS-2.6-joiner-details`
+**Depends on:** 2.1
+
+**Build**
+- HR records contact details, next of kin and bank account for anyone in scope
+- Next of kin is a list rather than a field: people name a spouse and a sibling
+- The bank account appears on the record, which it never did
+
+**Why this was missing.** Stage 2.4 gave employees a way to *change* their
+contact details, and nothing gave HR a way to write the first version. The
+self-service view already says "there is nothing recorded here yet, HR can add
+it for you" — which was not true. A register you cannot put a phone number into
+is not a register.
+
+**Acceptance criteria**
+- [ ] HR can record all three sections for somebody who has none
+- [ ] Opening a form writes nothing; only saving does
+- [ ] Editing again updates rather than duplicating
+- [ ] A person may hold more than one next of kin
+- [ ] A next-of-kin id belonging to another person cannot be edited through this
+      person's URL
+- [ ] Reading and writing are separate: Finance and the ED may read a contact
+      detail and may not write one
+- [ ] An employee cannot reach these views even for their own record — that
+      would be a way round the approval queue
+
+---
+
+### Step 2.7 — Giving a joiner a way in
+
+**Branch:** `feature/POS-2.7-invitations`
+**Depends on:** 2.6, 1.1
+
+**Build**
+- HR issues a login for a person: choose the role, link it to the record
+- The employee receives an invitation email carrying a set-password link, built
+  on the password-reset token machinery already in place
+- Resend an invitation; see whether somebody has been invited and whether they
+  have ever signed in
+
+**HR never sets the password.** Nobody should be able to type a colleague's
+password, and an account with a password somebody else has seen is not that
+person's account. It also means no temporary password is ever spoken aloud, put
+in a message, or reused.
+
+**Acceptance criteria**
+- [ ] HR issues a login and the employee receives an invitation
+- [ ] The password is set by the employee through the link, never by HR
+- [ ] The link expires, and HR can send another
+- [ ] A person who already has a login cannot be issued a second
+- [ ] HR cannot invite somebody outside their scope
+- [ ] The record shows invited / signed in / neither
+
+---
+
 **→ HR REVIEW MILESTONE.** Phibi drives the register on staging. Anything she cannot
 do without asking you is a defect. Capture every change as a roadmap edit.
 

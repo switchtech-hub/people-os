@@ -38,7 +38,12 @@ permission. A team lead reaches a colleague's page and sees the first card only.
 
 {% if perms.people.view_contactdetail %}
   <div class="card bg-white p-4 mb-3">
-    <h2 class="h6 mb-3">{% trans "Contact" %}</h2>
+    <div class="d-flex justify-content-between align-items-start mb-3">
+      <h2 class="h6 mb-0">{% trans "Contact" %}</h2>
+      {% if perms.people.change_contactdetail %}
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'people.EditContactDetailView' person.pk %}">{% trans "Edit" %}</a>
+      {% endif %}
+    </div>
     {% with contact=person.contact_detail %}
       <dl class="row mb-0 small">
         <dt class="col-sm-4 text-muted fw-normal">{% trans "Personal email" %}</dt><dd class="col-sm-8">{{ contact.personal_email|default:"—" }}</dd>
@@ -180,13 +185,43 @@ permission. A team lead reaches a colleague's page and sees the first card only.
   </div>
 {% endif %}
 
+{% if perms.people.view_bankaccount %}
+  <div class="card bg-white p-4 mb-3">
+    <div class="d-flex justify-content-between align-items-start mb-3">
+      <h2 class="h6 mb-0">{% trans "Bank account" %}</h2>
+      {% if perms.people.change_bankaccount %}
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'people.EditBankAccountView' person.pk %}">{% trans "Edit" %}</a>
+      {% endif %}
+    </div>
+    {% with bank=person.bank_account %}
+      {% if bank %}
+        <dl class="row mb-0 small">
+          <dt class="col-sm-4 text-muted fw-normal">{% trans "Bank" %}</dt><dd class="col-sm-8">{{ bank.bank_name|default:"—" }}</dd>
+          <dt class="col-sm-4 text-muted fw-normal">{% trans "Account name" %}</dt><dd class="col-sm-8">{{ bank.account_name|default:"—" }}</dd>
+          <dt class="col-sm-4 text-muted fw-normal">{% trans "Account number" %}</dt><dd class="col-sm-8">{{ bank.account_number|default:"—" }}</dd>
+        </dl>
+      {% else %}
+        <p class="text-muted small mb-0">{% trans "Nothing recorded." %}</p>
+      {% endif %}
+    {% endwith %}
+  </div>
+{% endif %}
+
 {% if perms.people.view_nextofkin %}
   <div class="card bg-white p-4">
-    <h2 class="h6 mb-3">{% trans "Next of kin" %}</h2>
+    <div class="d-flex justify-content-between align-items-start mb-3">
+      <h2 class="h6 mb-0">{% trans "Next of kin" %}</h2>
+      {% if perms.people.add_nextofkin %}
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'people.AddNextOfKinView' person.pk %}">{% trans "Add" %}</a>
+      {% endif %}
+    </div>
     {% for kin in next_of_kin %}
       <div class="small mb-2">
         <strong>{{ kin.full_name }}</strong> · {{ kin.relationship }} · {{ kin.phone }}
         {% if kin.is_primary %}<span class="badge text-bg-light ms-1">{% trans "primary" %}</span>{% endif %}
+        {% if perms.people.change_nextofkin %}
+          <a class="ms-2" href="{% url 'people.EditNextOfKinView' person.pk kin.pk %}">{% trans "Edit" %}</a>
+        {% endif %}
       </div>
     {% empty %}
       <p class="text-muted small mb-0">{% trans "Nobody recorded." %}</p>

@@ -30,6 +30,14 @@ urlpatterns = [
     path("data-quality/", views.DataQualityView.as_view(), name="people.DataQualityView"),
     path("<uuid:pk>/", views.PersonDetailView.as_view(), name="people.PersonDetailView"),
     path("<uuid:pk>/edit/", views.PersonUpdateView.as_view(), name="people.PersonUpdateView"),
+    path("<uuid:pk>/contact/", views.EditContactDetailView.as_view(), name="people.EditContactDetailView"),
+    path("<uuid:pk>/bank/", views.EditBankAccountView.as_view(), name="people.EditBankAccountView"),
+    path("<uuid:pk>/next-of-kin/add/", views.AddNextOfKinView.as_view(), name="people.AddNextOfKinView"),
+    path(
+        "<uuid:pk>/next-of-kin/<uuid:kin_pk>/",
+        views.EditNextOfKinView.as_view(),
+        name="people.EditNextOfKinView",
+    ),
     path(
         "<uuid:pk>/assignments/",
         views.SetAssignmentsView.as_view(),

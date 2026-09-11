@@ -31,14 +31,17 @@ from peopleos.apps.people import services
 from peopleos.apps.people.forms import (
     AllocationFormSet,
     AssignmentDateForm,
+    BankAccountForm,
     ChangeSalaryForm,
+    ContactDetailForm,
     EndEmploymentForm,
+    NextOfKinForm,
     PersonForm,
     RejectChangeForm,
     StartEmploymentForm,
     change_request_form_class,
 )
-from peopleos.apps.people.models import Employment, Person, ProfileChangeRequest
+from peopleos.apps.people.models import BankAccount, ContactDetail, Employment, NextOfKin, Person, ProfileChangeRequest
 
 
 class PersonScopedMixin:
@@ -219,6 +222,95 @@ class ChangeSalaryView(LoginRequiredMixin, PermissionRequiredMixin, PersonAction
     def apply(self, form) -> None:  # type: ignore[no-untyped-def]
         employment = get_object_or_404(Employment, pk=self.kwargs["employment_pk"], person=self.person)
         services.change_salary(employment=employment, **form.cleaned_data)
+
+
+class PersonSectionEditorMixin:
+    """Edit one card of somebody else's record, as HR.
+
+    The person is resolved through ``visible_to`` before anything else happens,
+    so a section belonging to somebody out of scope is 404 rather than 403 - the
+    same rule the rest of the register follows.
+
+    Deliberately not a subclass of ``PersonScopedMixin``: the object being
+    edited here is the contact detail or the bank account, not the person, and
+    conflating the two is how a scoping check ends up guarding the wrong row.
+    """
+
+    section_label = ""
+
+    def dispatch(self, request, *args: Any, **kwargs: Any):  # type: ignore[no-untyped-def]
+        """No anonymous branch: LoginRequiredMixin sits ahead of this in the MRO
+        and has already redirected. Were that ever reordered, ``visible_to``
+        returns nothing for an anonymous user, so this still fails closed with a
+        404 rather than an AttributeError.
+        """
+        self.person = get_object_or_404(Person.objects.visible_to(request.user), pk=kwargs["pk"])
+        return super().dispatch(request, *args, **kwargs)  # type: ignore[misc]
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)  # type: ignore[misc]
+        context["person"] = self.person
+        context["heading"] = f"{self.section_label}: {self.person.display_name}"
+        return context
+
+    def get_success_url(self) -> str:
+        return reverse_lazy("people.PersonDetailView", kwargs={"pk": self.person.pk})
+
+
+class SingleSectionEditorMixin(PersonSectionEditorMixin):
+    """For the sections a person has exactly one of.
+
+    ``get_object`` returns an unsaved instance when there is nothing recorded
+    yet, so opening the form never writes anything. A GET that creates a row is
+    a GET with a side effect, and those are the ones that fire twice.
+    """
+
+    model: Any = None
+
+    def get_object(self, queryset: QuerySet | None = None) -> Any:
+        return self.model.objects.filter(person=self.person).first() or self.model(person=self.person)
+
+
+class EditContactDetailView(LoginRequiredMixin, PermissionRequiredMixin, SingleSectionEditorMixin, UpdateView):
+    template_name = "people/person_section_form.html"
+    permission_required = "people.change_contactdetail"
+    form_class = ContactDetailForm
+    model = ContactDetail
+    section_label = "Contact details"
+
+
+class EditBankAccountView(LoginRequiredMixin, PermissionRequiredMixin, SingleSectionEditorMixin, UpdateView):
+    template_name = "people/person_section_form.html"
+    permission_required = "people.change_bankaccount"
+    form_class = BankAccountForm
+    model = BankAccount
+    section_label = "Bank account"
+
+
+class AddNextOfKinView(LoginRequiredMixin, PermissionRequiredMixin, PersonSectionEditorMixin, CreateView):
+    """Next of kin is a list, not a field: people name more than one."""
+
+    template_name = "people/person_section_form.html"
+    permission_required = "people.add_nextofkin"
+    form_class = NextOfKinForm
+    model = NextOfKin
+    section_label = "Add next of kin"
+
+    def form_valid(self, form):  # type: ignore[no-untyped-def]
+        form.instance.person = self.person
+        return super().form_valid(form)
+
+
+class EditNextOfKinView(LoginRequiredMixin, PermissionRequiredMixin, PersonSectionEditorMixin, UpdateView):
+    template_name = "people/person_section_form.html"
+    permission_required = "people.change_nextofkin"
+    form_class = NextOfKinForm
+    model = NextOfKin
+    section_label = "Next of kin"
+
+    def get_object(self, queryset: QuerySet | None = None) -> Any:
+        """Scoped through the person, so a kin id from another record is 404."""
+        return get_object_or_404(NextOfKin, pk=self.kwargs["kin_pk"], person=self.person)
 
 
 class SetAssignmentsView(LoginRequiredMixin, PermissionRequiredMixin, PersonActionMixin, FormView):

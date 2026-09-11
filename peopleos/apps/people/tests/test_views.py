@@ -9,8 +9,8 @@ import pytest
 from peopleos.apps.accounts import roles
 from peopleos.apps.accounts.factories import UserFactory
 from peopleos.apps.accounts.models import AccessLog
-from peopleos.apps.people.factories import ContactDetailFactory, PersonFactory
-from peopleos.apps.people.models import Person
+from peopleos.apps.people.factories import BankAccountFactory, ContactDetailFactory, PersonFactory
+from peopleos.apps.people.models import ContactDetail, Person
 
 pytestmark = pytest.mark.django_db
 
@@ -184,3 +184,103 @@ class TestNavigation:
             client.force_login(UserFactory(role=role))
             body = client.get(reverse("core.HomeView")).content.decode()
             assert (f'href="{reverse("people.DataQualityView")}"' in body) is expected, role
+
+
+class TestRecordingAJoinersDetails:
+    """The other half of adding somebody: what you can write down about them."""
+
+    def _hr(self, client):
+        user = UserFactory(role=roles.HR)
+        client.force_login(user)
+        return user
+
+    def test_opening_the_form_writes_nothing(self, client):
+        """A GET that creates a row is a GET with a side effect, and those are
+        the ones that fire twice when somebody refreshes."""
+        person = PersonFactory()
+        self._hr(client)
+
+        client.get(reverse("people.EditContactDetailView", kwargs={"pk": person.pk}))
+
+        assert not ContactDetail.objects.filter(person=person).exists()
+
+    def test_hr_records_contact_details_for_somebody_who_had_none(self, client):
+        person = PersonFactory()
+        self._hr(client)
+
+        response = client.post(
+            reverse("people.EditContactDetailView", kwargs={"pk": person.pk}),
+            {
+                "personal_email": "ada@example.test",
+                "phone": "+2348030000000",
+                "alternative_phone": "",
+                "residential_address": "12 Demo Close",
+                "preferred_contact": "EMAIL",
+            },
+        )
+
+        assert response.status_code == 302
+        contact = ContactDetail.objects.get(person=person)
+        assert contact.phone == "+2348030000000"
+
+    def test_editing_again_updates_rather_than_duplicating(self, client):
+        person = PersonFactory()
+        ContactDetailFactory(person=person, phone="+2348030000000")
+        self._hr(client)
+
+        client.post(
+            reverse("people.EditContactDetailView", kwargs={"pk": person.pk}),
+            {
+                "personal_email": "",
+                "phone": "+2348079999999",
+                "alternative_phone": "",
+                "residential_address": "",
+                "preferred_contact": "PHONE",
+            },
+        )
+
+        assert ContactDetail.objects.filter(person=person).count() == 1
+        assert ContactDetail.objects.get(person=person).phone == "+2348079999999"
+
+    def test_a_person_may_have_more_than_one_next_of_kin(self, client):
+        """It is a list, not a field. People name a spouse and a sibling."""
+        person = PersonFactory()
+        self._hr(client)
+        url = reverse("people.AddNextOfKinView", kwargs={"pk": person.pk})
+
+        for name in ("First Kin", "Second Kin"):
+            client.post(
+                url,
+                {
+                    "full_name": name,
+                    "relationship": "Sibling",
+                    "phone": "+2348030000000",
+                    "alternative_phone": "",
+                    "email": "",
+                    "address": "",
+                    "is_primary": "",
+                },
+            )
+
+        assert set(person.next_of_kin.values_list("full_name", flat=True)) == {"First Kin", "Second Kin"}
+
+    def test_hr_records_a_bank_account(self, client):
+        person = PersonFactory()
+        self._hr(client)
+
+        client.post(
+            reverse("people.EditBankAccountView", kwargs={"pk": person.pk}),
+            {"bank_name": "Demo Bank", "account_name": "Ada Example", "account_number": "0123456789"},
+        )
+
+        assert person.bank_account.bank_name == "Demo Bank"
+
+    def test_the_record_shows_the_bank_account_it_has_always_been_allowed_to_show(self, client):
+        """HR held view_bankaccount from Stage 1 and the page never rendered it."""
+        person = PersonFactory()
+        BankAccountFactory(person=person, bank_name="Demo Bank")
+        self._hr(client)
+
+        body = client.get(reverse("people.PersonDetailView", kwargs={"pk": person.pk})).content.decode()
+
+        assert "Demo Bank" in body
