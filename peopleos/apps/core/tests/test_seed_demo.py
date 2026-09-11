@@ -29,15 +29,28 @@ pytestmark = pytest.mark.django_db
 
 @override_settings(DEBUG=False)
 def test_it_refuses_to_run_when_debug_is_off():
-    """The accounts it creates share one published password.
+    """The accounts it creates share one password.
 
     On anything but a developer's machine that is not a seed script, it is a
     way in.
     """
-    with pytest.raises(CommandError, match="DEBUG"):
+    with pytest.raises(CommandError, match="ALLOW_DEMO_SEED"):
         call_command("seed_demo", "--password", PASSWORD)
 
     assert Person.objects.count() == 0
+
+
+@override_settings(DEBUG=False)
+def test_staging_can_seed_but_only_by_saying_so_out_loud(monkeypatch):
+    """Staging holding no data cannot be tested by anybody, so this is not a
+    flat refusal - but it takes a named variable somebody set on purpose, which
+    stays visible in the environment listing afterwards.
+    """
+    monkeypatch.setenv("ALLOW_DEMO_SEED", "1")
+
+    call_command("seed_demo", "--password", PASSWORD)
+
+    assert Person.objects.count() == 16
 
 
 class TestWhatItBuilds:

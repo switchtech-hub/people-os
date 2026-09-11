@@ -1,9 +1,12 @@
 """Build a demonstration environment covering every role and every view.
 
-The people here are invented. Not one of them is a member of staff, and none of
-this is ever loaded anywhere but a developer's machine - the command refuses to
-run with DEBUG off, because a demo password on a real register would be the
-worst bug in the repository.
+The people here are invented. Not one of them is a member of staff.
+
+Locally it just runs. Anywhere else - staging included - it refuses unless
+ALLOW_DEMO_SEED is set, because it creates accounts that share one password and
+a demo password on a real register would be the worst bug in the repository.
+Set that variable on staging and nowhere else, and take it off the day staging
+holds anything real.
 
 The shape is chosen so that everything built so far can actually be exercised:
 three employers, a reporting chain deep enough to have a middle, one person
@@ -18,7 +21,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
-from django.db import transaction
+from django.db import connection, transaction
 
 from peopleos.apps.accounts import roles
 from peopleos.apps.accounts.models import AccessLog, EntityMembership, User
@@ -69,11 +72,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options) -> None:  # type: ignore[no-untyped-def]
-        if not settings.DEBUG:
-            raise CommandError(
-                "seed_demo refuses to run with DEBUG off. It creates accounts with a "
-                "published password, which on a real register would be a breach."
-            )
+        self._check_this_environment_is_disposable()
 
         password = _password(options.get("password"))
 
@@ -88,6 +87,32 @@ class Command(BaseCommand):
         self._report(password)
 
     # -- setup ----------------------------------------------------------------
+
+    def _check_this_environment_is_disposable(self) -> None:
+        """DEBUG means a developer's machine. Anywhere else has to say so aloud.
+
+        Staging needs demo data or nobody can be asked to test anything, so this
+        is not a flat refusal - but it is a deliberate act with a name attached,
+        visible in the environment listing, rather than something that happens
+        because a command was run in the wrong shell.
+        """
+        if settings.DEBUG:
+            return
+        if not os.environ.get("ALLOW_DEMO_SEED"):
+            raise CommandError(
+                "seed_demo refuses to run with DEBUG off unless ALLOW_DEMO_SEED is set. "
+                "It creates accounts that share one password. Set that variable on "
+                "staging only, and never anywhere holding real staff records."
+            )
+
+        host = connection.settings_dict.get("HOST") or "(local socket)"
+        name = connection.settings_dict.get("NAME")
+        self.stdout.write(
+            self.style.WARNING(
+                f"DEBUG is off. Seeding demo accounts into {name} on {host} because "
+                f"ALLOW_DEMO_SEED is set. Every account below shares one password."
+            )
+        )
 
     def _reset(self) -> None:
         """Ordered so that protected foreign keys go last.
