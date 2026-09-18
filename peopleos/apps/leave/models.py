@@ -17,7 +17,14 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from peopleos.apps.leave.choices import DAYS_DECIMAL_PLACES, DAYS_MAX_DIGITS, STATUTORY_ANNUAL_LEAVE_DAYS
+from peopleos.apps.leave.choices import (
+    DAYS_DECIMAL_PLACES,
+    DAYS_MAX_DIGITS,
+    STATUTORY_ANNUAL_LEAVE_DAYS,
+    AccrualMethod,
+    LedgerEntryKind,
+    ProrationRounding,
+)
 from peopleos.apps.people.choices import ContractType
 from peopleos.lib.models import ProjectBaseModel
 
@@ -65,6 +72,20 @@ class LeaveType(ProjectBaseModel):
         default=Decimal("0.0"),
         validators=[MinValueValidator(Decimal("0.0"))],
         verbose_name=_("entitlement (working days a year)"),
+    )
+    accrual_method = models.CharField(
+        max_length=20,
+        choices=AccrualMethod.choices,
+        blank=True,
+        verbose_name=_("how it accrues"),
+        help_text=_("Required when the type accrues. There is no default: it is a policy choice."),
+    )
+    proration_rounding = models.CharField(
+        max_length=10,
+        choices=ProrationRounding.choices,
+        blank=True,
+        verbose_name=_("rounding for part years"),
+        help_text=_("What to do with the fraction when somebody joins mid-year. No default."),
     )
     applies_to = ArrayField(
         models.CharField(max_length=20, choices=ContractType.choices),
@@ -143,6 +164,26 @@ class LeaveType(ProjectBaseModel):
                         "annual leave, so it cannot grant less."
                     )
                     % {"floor": STATUTORY_ANNUAL_LEAVE_DAYS.normalize()}
+                }
+            )
+        if self.accrues and not self.accrual_method:
+            raise ValidationError(
+                {
+                    "accrual_method": _(
+                        "A type that accrues has to say how. Both a twelfth a month and the "
+                        "whole year in January are common here, and guessing would be "
+                        "choosing somebody's policy for them."
+                    )
+                }
+            )
+        if self.accrues and not self.proration_rounding:
+            raise ValidationError(
+                {
+                    "proration_rounding": _(
+                        "Say what happens to the fraction when somebody joins mid-year. Nine "
+                        "and a bit days becomes nine, nine and a half or ten, and the "
+                        "difference is a day of somebody's holiday."
+                    )
                 }
             )
         if self.certificate_required_after_days is not None and not self.requires_certificate:
@@ -239,4 +280,99 @@ class PublicHoliday(ProjectBaseModel):
     def can_be_deleted(self) -> bool:
         """A holiday that was in force when leave was approved is part of why
         that leave cost what it did. Correct it with a note, do not remove it."""
+        return False
+
+
+class LeaveLedgerEntryQuerySet(models.QuerySet):
+    def up_to(self, on) -> "LeaveLedgerEntryQuerySet":
+        return self.filter(effective_date__lte=on)
+
+    def total_days(self):
+        """The balance. Always a sum, never a stored number."""
+        return self.aggregate(total=models.Sum("days"))["total"] or Decimal("0.0")
+
+
+class LeaveLedgerEntry(ProjectBaseModel):
+    """One movement of days, and the reason for it.
+
+    A ledger rather than a balance. A stored number drifts, and the drift is
+    invisible until somebody disputes it and nobody can reconstruct how it got
+    there. This answers "why do I have 14.5 days" with a list.
+
+    It is also the only version that survives a correction. The entry that took
+    two days off in error stays where it is and another entry puts them back,
+    so the history says what happened rather than what somebody wishes had.
+    That is the same reason salary is superseded rather than overwritten.
+
+    **Append-only.** ``days`` and ``effective_date`` are immutable once written,
+    and nothing deletes a row. Correct it with another entry.
+    """
+
+    person = models.ForeignKey(
+        "people.Person",
+        on_delete=models.PROTECT,
+        related_name="leave_ledger",
+        verbose_name=_("person"),
+    )
+    leave_type = models.ForeignKey(
+        LeaveType,
+        on_delete=models.PROTECT,
+        related_name="ledger_entries",
+        verbose_name=_("leave type"),
+    )
+    days = models.DecimalField(
+        max_digits=DAYS_MAX_DIGITS,
+        decimal_places=DAYS_DECIMAL_PLACES,
+        verbose_name=_("working days"),
+        help_text=_("Signed. Positive adds to the balance; negative takes from it."),
+    )
+    kind = models.CharField(max_length=20, choices=LedgerEntryKind.choices, verbose_name=_("kind"))
+    effective_date = models.DateField(
+        verbose_name=_("takes effect"),
+        help_text=_("A balance is asked for on a date, so every entry carries one."),
+    )
+    period = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name=_("period"),
+        help_text=_(
+            "The month an accrual is for, as its first day. What makes running the "
+            "accrual twice harmless: the database will not hold a second entry for "
+            "the same person, type and month."
+        ),
+    )
+    reason = models.CharField(max_length=255, blank=True, verbose_name=_("reason"))
+
+    immutable_fields = ("person", "leave_type", "days", "effective_date", "kind", "period")
+
+    objects = LeaveLedgerEntryQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = _("leave ledger entry")
+        verbose_name_plural = _("leave ledger")
+        ordering = ["effective_date", "created_date"]
+        constraints = [
+            # What makes the accrual command safe to run every hour. Not a
+            # convention in the code that a later change can route around: the
+            # database will not hold two accruals for one person, one type and
+            # one month. A double-posted accrual is a balance nobody trusts
+            # again, and nobody can tell afterwards which half was real.
+            models.UniqueConstraint(
+                fields=["person", "leave_type", "kind", "period"],
+                condition=models.Q(period__isnull=False),
+                name="one_entry_per_period_per_kind",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["person", "leave_type", "effective_date"], name="ledger_balance_idx"),
+        ]
+
+    def __str__(self) -> str:
+        """No name: this reaches logs and the admin, and a leave type plus a
+        person says more about somebody than a log line should."""
+        return f"{self.get_kind_display()} {self.days:+} on {self.effective_date}"
+
+    def can_be_deleted(self) -> bool:
+        """Deleting an entry rewrites a balance and leaves nothing to say it
+        happened. Correct it with another entry."""
         return False

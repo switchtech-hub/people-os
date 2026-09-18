@@ -9,7 +9,8 @@ from decimal import Decimal
 import factory
 import factory.django
 
-from peopleos.apps.leave.models import LeaveType, PublicHoliday
+from peopleos.apps.leave.choices import AccrualMethod, LedgerEntryKind, ProrationRounding
+from peopleos.apps.leave.models import LeaveLedgerEntry, LeaveType, PublicHoliday
 
 
 class LeaveTypeFactory(factory.django.DjangoModelFactory):
@@ -20,6 +21,8 @@ class LeaveTypeFactory(factory.django.DjangoModelFactory):
     name = factory.Sequence(lambda n: f"Leave type {n}")
     is_paid = True
     accrues = True
+    accrual_method = AccrualMethod.MONTHLY
+    proration_rounding = ProrationRounding.NEAREST
     is_annual_entitlement = False
     entitlement_days = Decimal("20.0")
     applies_to = factory.List([])
@@ -44,3 +47,14 @@ class PublicHolidayFactory(factory.django.DjangoModelFactory):
     date = factory.Sequence(lambda n: __import__("datetime").date(2026, 1, 1))
     name = factory.Sequence(lambda n: f"Holiday {n}")
     is_confirmed = True
+
+
+class LeaveLedgerEntryFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = LeaveLedgerEntry
+
+    person = factory.SubFactory("peopleos.apps.people.factories.PersonFactory")
+    leave_type = factory.SubFactory(LeaveTypeFactory)
+    days = Decimal("1.0")
+    kind = LedgerEntryKind.CORRECTION
+    effective_date = factory.LazyFunction(lambda: __import__("datetime").date(2026, 1, 1))

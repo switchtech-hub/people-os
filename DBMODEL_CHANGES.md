@@ -308,3 +308,25 @@ names to attnames. Worst kind of failure for a control like this: everything loo
 - Migrations `leave/0002_publicholiday.py` and `leave/0003_seed_public_holidays.py`
   (reversible). One new table and one join table; nothing existing touched.
 - Backwards compatible: yes.
+
+## 2026-09-18 — `LeaveLedgerEntry`, and two required choices on `LeaveType` (Festus Oyebami)
+
+- Adds `leave.LeaveLedgerEntry`: person, leave type, signed days, kind, the date it takes
+  effect, the period it is for, and a reason. **A balance is a sum over these and is
+  never stored.** A kept number drifts, and the drift is invisible until somebody
+  disputes it and nobody can reconstruct how it got there.
+- Append-only. `days`, `effective_date`, `kind`, `period`, `person` and `leave_type` are
+  immutable once written and `can_be_deleted()` returns `False`. A correction is another
+  entry: the mistake stays where it is and the history says what happened.
+- **Partial `UniqueConstraint(person, leave_type, kind, period) WHERE period IS NOT NULL`.**
+  This is what makes the accrual command safe to run every hour. A double-posted accrual
+  is a balance nobody trusts again, and nobody can tell afterwards which half was real.
+  Partial because corrections carry no period, and NULLs do not collide in Postgres.
+- Adds `accrual_method` and `proration_rounding` to `LeaveType`, both **with no default**.
+  A twelfth a month and the whole year in January are both common here; nine and a bit
+  days becomes nine, nine and a half or ten depending on a rule nobody has written down.
+  Choosing either would be choosing somebody's policy for them, and it would look right
+  in the admin for ever. `clean()` refuses a type that accrues without saying how.
+- Migration `leave/0004_leavetype_accrual_method_and_more.py` — two nullable columns and
+  one new table. Nothing existing is rewritten.
+- Backwards compatible: yes.

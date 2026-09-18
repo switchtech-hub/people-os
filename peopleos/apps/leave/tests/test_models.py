@@ -175,3 +175,30 @@ class TestHalfDays:
 
     def test_a_type_can_forbid_half_days(self):
         assert LeaveTypeFactory(allows_half_days=False).allows_half_days is False
+
+
+class TestATypeThatAccruesHasToSayHow:
+    def test_it_is_refused_without_an_accrual_method(self):
+        """No default, on purpose. A twelfth a month and the whole year in
+        January are both common here, and picking one would be picking
+        somebody's policy for them - it would look right for ever."""
+        leave_type = LeaveTypeFactory.build(accrues=True, accrual_method="")
+
+        with pytest.raises(ValidationError, match="has to say how"):
+            leave_type.full_clean()
+
+    def test_it_is_refused_without_a_rounding_rule(self):
+        """Nine and a bit days becomes nine, nine and a half or ten, and the
+        difference is a day of somebody's holiday."""
+        leave_type = LeaveTypeFactory.build(accrues=True, proration_rounding="")
+
+        with pytest.raises(ValidationError, match="joins mid-year"):
+            leave_type.full_clean()
+
+    def test_a_type_that_does_not_accrue_needs_neither(self):
+        """Compassionate leave is granted, not built up."""
+        leave_type = LeaveTypeFactory.build(
+            accrues=False, accrual_method="", proration_rounding="", entitlement_days=Decimal("3.0")
+        )
+
+        leave_type.full_clean()
