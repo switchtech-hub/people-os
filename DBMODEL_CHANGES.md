@@ -184,3 +184,25 @@ names to attnames. Worst kind of failure for a control like this: everything loo
 - `can_be_deleted()` returns `False` — an invitation is evidence that access was granted.
 - Migration `accounts/0005_invitation.py` — one new table, no changes to existing ones.
 - Backwards compatible: yes.
+
+## 2026-09-18 — `DocumentType` and `Document` (Festus Oyebami)
+
+- Adds `apps/documents` with two models.
+- `DocumentType` is configuration: name, whether it expires, whether it is mandatory,
+  which contract types it applies to (`ArrayField`), the retention basis and period, and
+  whether it is still in use. Adding a type is a row, not a deployment — that is the
+  only reason the list will stay accurate. Retired rather than deleted, so documents
+  already filed keep their meaning.
+- `Document`: person, type, file, original filename, content type, size, SHA-256
+  checksum, issued and expiry dates, a note, and `superseded_by` as a self-referential
+  `OneToOneField` — one-to-one, so two documents cannot both claim to replace the same
+  one. Enforced by the database, not only by the service.
+- `created_user` from `ProjectBaseModel` is who uploaded it. No second "uploaded by"
+  field: two fields that must agree eventually will not.
+- `can_be_deleted()` returns `False` on both. Documents are superseded, never replaced.
+- Check constraint `document_expires_after_issue`; indexes on `(person, -created_date)`
+  and on `expires_on`, which Step 3.2 will query every time it runs.
+- **Settings change in the same commit:** `MEDIA_URL = None`. Django's default is `/`,
+  which makes `file.url` return a real-looking path. With `None` it raises.
+- Migration `documents/0001_initial.py` — two new tables, nothing existing touched.
+- Backwards compatible: yes.

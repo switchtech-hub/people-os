@@ -48,6 +48,7 @@ PROJECT_APPS = [
     "peopleos.apps.core",
     "peopleos.apps.accounts",
     "peopleos.apps.people",
+    "peopleos.apps.documents",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + PROJECT_APPS
@@ -170,6 +171,13 @@ STORAGES = {
 
 # Documents are never served from a public URL. See docs/05.
 MEDIA_ROOT = BASE_DIR / "private-media"
+# MEDIA_URL is None on purpose, not merely unset. Django's default is '/',
+# which makes document.file.url return '/documents/<person>/<uuid>.pdf' - an
+# address that serves nothing today and looks exactly like one that should.
+# With None, FileSystemStorage.url raises instead, so no code can casually
+# hand out a link and no future URLconf is invited to make one work.
+MEDIA_URL = None
+DOCUMENT_MAX_UPLOAD_BYTES = env.int("DOCUMENT_MAX_UPLOAD_BYTES", default=10 * 1024 * 1024)
 
 # --- Security ---
 SESSION_COOKIE_HTTPONLY = True
