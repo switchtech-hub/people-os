@@ -49,6 +49,7 @@ PROJECT_APPS = [
     "peopleos.apps.accounts",
     "peopleos.apps.people",
     "peopleos.apps.documents",
+    "peopleos.apps.leave",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + PROJECT_APPS

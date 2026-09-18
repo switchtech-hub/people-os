@@ -257,3 +257,30 @@ names to attnames. Worst kind of failure for a control like this: everything loo
   who was turned away. That is a worse answer than saying nothing.
 - Migration `accounts/0006_accesslog_outcome.py` — one column, default applied in place.
 - Backwards compatible: yes.
+
+## 2026-09-18 — `LeaveType` (Festus Oyebami)
+
+- Adds `apps/leave` with one model. Configuration, not code: name, paid, whether it
+  accrues, the entitlement in working days, which contract types it applies to, whether
+  a certificate is required and after how many days, whether it may be taken before
+  probation ends, whether it may be taken in half-days, and whether it is still in use.
+- `entitlement_days` is a **decimal to one place**, not an integer and not a float. A
+  half-day is a real unit — somebody taking a morning for a clinic appointment should
+  not spend a whole day — and a quantity people argue about does not belong in a binary
+  fraction. This is the decision that is painful to change later, because it will be in
+  every ledger row from Step 4.3 onwards.
+- Two check constraints. `annual_leave_not_below_the_statutory_floor` refuses a type
+  marked as the statutory annual leave that grants fewer than six working days; the
+  Labour Act floor is enforced at the database and not only in `clean()`, because a data
+  migration, a shell or a fixture all go round `clean()` and this mistake is invisible
+  afterwards. `leave_entitlement_not_negative` is the obvious companion.
+- `is_annual_entitlement` exists so the floor applies to the right type only.
+  Compassionate leave of three days is not a breach of anything.
+- `can_be_deleted()` returns `False`. Types are retired, so leave already taken keeps
+  its meaning.
+- Registered in the admin under the `SuperuserOnlyAdmin` pattern from `core`, because
+  configuration HR owns has to be editable without a deployment.
+- Migration `leave/0001_initial.py` — one new table, nothing existing touched.
+- **No seed data.** The step says "the types Phibi confirms, and no others", and she has
+  confirmed none yet. The table ships empty on purpose.
+- Backwards compatible: yes.

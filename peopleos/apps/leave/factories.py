@@ -1,0 +1,37 @@
+"""Test factories for leave.
+
+Never real staff data - ``scripts/guardrails.py`` scans for it, because anything
+committed to a factory travels with every clone of this repository.
+"""
+
+from decimal import Decimal
+
+import factory
+import factory.django
+
+from peopleos.apps.leave.models import LeaveType
+
+
+class LeaveTypeFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = LeaveType
+        django_get_or_create = ("name",)
+
+    name = factory.Sequence(lambda n: f"Leave type {n}")
+    is_paid = True
+    accrues = True
+    is_annual_entitlement = False
+    entitlement_days = Decimal("20.0")
+    applies_to = factory.List([])
+    requires_certificate = False
+    allowed_before_probation_ends = False
+    allows_half_days = True
+    is_active = True
+
+
+class AnnualLeaveFactory(LeaveTypeFactory):
+    """The statutory annual leave, which carries the floor."""
+
+    name = "Annual leave"
+    is_annual_entitlement = True
+    entitlement_days = Decimal("20.0")
