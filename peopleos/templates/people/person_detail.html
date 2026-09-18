@@ -18,6 +18,9 @@ permission. A team lead reaches a colleague's page and sees the first card only.
       {% trans "Request a change to contact details" %}
     </a>
   {% endif %}
+  {% if perms.documents.view_document %}
+    <a class="btn btn-sm btn-outline-secondary" href="{% url 'documents.PersonDocumentListView' person.pk %}">{% trans "Documents" %}</a>
+  {% endif %}
   {% if perms.accounts.view_accesslog %}
     <a class="btn btn-sm btn-outline-secondary"
        href="{% url 'accounts.AccessLogListView' %}?type=people.person&amp;id={{ person.pk }}">

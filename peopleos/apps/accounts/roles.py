@@ -39,6 +39,9 @@ GROUP_WIDE_ROLES = frozenset({HR, FINANCE, EXECUTIVE_DIRECTOR})
 ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
     EMPLOYEE: (
         "accounts.access_application",
+        # Their own documents, and nobody else's - scope sees to that. Somebody
+        # should be able to fetch their own contract without asking HR for it.
+        "documents.view_document",
         # Scope narrows every one of these to the employee's own record, so
         # holding them is not the same as being able to read anyone else's.
         "people.view_person",
@@ -103,6 +106,11 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         # may see one is Step 3.4's question, not settled here.
         "documents.view_documenttype",
         "documents.view_document",
+        "documents.add_document",
+        "documents.change_document",
+        # What is coming up across the Group, by name. Separate from
+        # view_document, which an employee holds for their own file.
+        "documents.view_expiryalert",
         "people.view_employment",
         "people.add_employment",
         "people.change_employment",
@@ -149,9 +157,9 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
     ),
     EXECUTIVE_DIRECTOR: (
         "accounts.access_application",
-        # Sees what is coming up across the Group. Reading a document itself is
-        # Step 3.4's question.
-        "documents.view_document",
+        # Sees what is coming up across the Group. Reading the documents
+        # themselves is not part of the remit.
+        "documents.view_expiryalert",
         "accounts.view_accesslog",
         "core.view_entity",
         "core.view_department",

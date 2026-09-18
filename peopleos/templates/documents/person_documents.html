@@ -1,0 +1,54 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Documents" %} · {{ person.display_name }} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "Documents" %}: {{ person.display_name }}{% endblock %}
+{% block content %}
+  <div class="d-flex justify-content-end mb-3 gap-2">
+    <a class="btn btn-sm btn-outline-secondary" href="{% url 'people.PersonDetailView' person.pk %}">{% trans "Back to the record" %}</a>
+    {% if perms.documents.add_document %}
+      <a class="btn btn-sm btn-primary" href="{% url 'documents.DocumentUploadView' person.pk %}">{% trans "File a document" %}</a>
+    {% endif %}
+  </div>
+  <div class="card bg-white p-4">
+    {% if documents %}
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th>{% trans "Type" %}</th>
+            <th>{% trans "Filed" %}</th>
+            <th>{% trans "Expires" %}</th>
+            <th>{% trans "Status" %}</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for document in documents %}
+            <tr{% if not document.is_current %} class="text-muted"{% endif %}>
+              <td>{{ document.document_type.name }}</td>
+              <td class="text-nowrap">{{ document.created_date|date:"j M Y" }}</td>
+              <td class="text-nowrap">{{ document.expires_on|date:"j M Y"|default:"—" }}</td>
+              <td>
+                {% if document.is_current %}
+                  <span class="badge text-bg-light">{% trans "current" %}</span>
+                {% else %}
+                  <span class="badge text-bg-light">{% trans "replaced" %}</span>
+                {% endif %}
+              </td>
+              <td class="text-end text-nowrap">
+                <a href="{% url 'documents.DocumentDownloadView' document.pk %}">{% trans "Download" %}</a>
+                {% if document.is_current and perms.documents.add_document %}
+                  <a class="ms-2" href="{% url 'documents.SupersededDocumentRedirect' person.pk document.pk %}">{% trans "Replace" %}</a>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="text-muted small mt-3 mb-0">
+        {% trans "Replaced versions are kept. Nothing filed here is ever deleted." %}
+      </p>
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "Nothing filed yet." %}</p>
+    {% endif %}
+  </div>
+{% endblock %}

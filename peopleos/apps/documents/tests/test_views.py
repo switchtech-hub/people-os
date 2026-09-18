@@ -112,12 +112,12 @@ class TestItDoesNotGrowAQueryPerRow:
         assert _count_queries(client) == baseline
 
 
-def _count_queries(client) -> int:
+def _count_queries(client, url: str | None = None) -> int:
     from django.db import connection
     from django.test.utils import CaptureQueriesContext
 
     with CaptureQueriesContext(connection) as captured:
-        assert client.get(reverse(URL)).status_code == 200
+        assert client.get(url or reverse(URL)).status_code == 200
     return len(captured)
 
 
@@ -137,3 +137,165 @@ class TestItCanBeFound:
         body = client.get(reverse("core.HomeView")).content.decode()
 
         assert f'href="{reverse(URL)}"' not in body
+
+
+class TestTheVault:
+    """Filing, replacing and fetching, through the views."""
+
+    def _hr(self, client):
+        user = UserFactory(role=roles.HR)
+        client.force_login(user)
+        return user
+
+    def _pdf(self, name="contract.pdf"):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from peopleos.apps.documents.factories import PDF_BYTES
+
+        return SimpleUploadedFile(name, PDF_BYTES, content_type="application/pdf")
+
+    def test_hr_files_a_document_and_it_appears_on_the_list(self, client):
+        person = PersonFactory()
+        document_type = DocumentTypeFactory(name="Employment contract")
+        self._hr(client)
+
+        response = client.post(
+            reverse("documents.DocumentUploadView", kwargs={"pk": person.pk}),
+            {"document_type": document_type.pk, "issued_on": "", "expires_on": "", "note": "", "file": self._pdf()},
+        )
+
+        assert response.status_code == 302
+        body = client.get(reverse("documents.PersonDocumentListView", kwargs={"pk": person.pk})).content.decode()
+        assert "Employment contract" in body
+        assert "current" in body
+
+    def test_a_bad_file_is_refused_by_the_view_as_well(self, client):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from peopleos.apps.documents.models import Document
+
+        person = PersonFactory()
+        self._hr(client)
+
+        response = client.post(
+            reverse("documents.DocumentUploadView", kwargs={"pk": person.pk}),
+            {
+                "document_type": DocumentTypeFactory().pk,
+                "file": SimpleUploadedFile("x.pdf", b"<html>", content_type="application/pdf"),
+            },
+        )
+
+        assert response.status_code == 200
+        assert Document.objects.count() == 0
+
+    def test_replacing_keeps_the_old_version_and_its_history(self, client):
+        """The acceptance criterion. "This is the contract now" and "this was the
+        contract in March" are both questions somebody will ask."""
+        from peopleos.apps.accounts.models import AccessLog
+        from peopleos.apps.documents.factories import DocumentFactory
+
+        person = PersonFactory()
+        old = DocumentFactory(person=person, document_type=DocumentTypeFactory(name="Employment contract"))
+        user = self._hr(client)
+        client.get(reverse("documents.DocumentDownloadView", kwargs={"pk": old.pk}))
+
+        client.post(
+            f"{reverse('documents.DocumentUploadView', kwargs={'pk': person.pk})}?supersedes={old.pk}",
+            {
+                "document_type": old.document_type.pk,
+                "issued_on": "",
+                "expires_on": "",
+                "note": "",
+                "file": self._pdf(),
+            },
+        )
+
+        old.refresh_from_db()
+        assert old.superseded_by is not None
+        assert old.is_current is False
+        # Its access history survives the replacement.
+        assert AccessLog.objects.filter(object_id=old.pk, user=user).count() == 1
+        body = client.get(reverse("documents.PersonDocumentListView", kwargs={"pk": person.pk})).content.decode()
+        assert "replaced" in body
+
+    def test_a_document_already_replaced_cannot_be_replaced_again(self, client):
+        from peopleos.apps.documents import services
+        from peopleos.apps.documents.factories import DocumentFactory
+
+        person = PersonFactory()
+        old, new = DocumentFactory(person=person), DocumentFactory(person=person)
+        services.supersede(old=old, new=new)
+        self._hr(client)
+
+        url = reverse("documents.SupersededDocumentRedirect", kwargs={"pk": person.pk, "document_pk": old.pk})
+        assert client.get(url).status_code == 404
+
+    def test_the_file_comes_back_as_an_attachment_and_never_inline(self, client):
+        """Nothing the vault holds is rendered by a browser in our origin. That
+        is the other half of the reason SVG and HTML are refused at upload."""
+        from peopleos.apps.documents.factories import DocumentFactory
+
+        document = DocumentFactory(original_filename="Signed contract.pdf")
+        self._hr(client)
+
+        response = client.get(reverse("documents.DocumentDownloadView", kwargs={"pk": document.pk}))
+
+        assert response["Content-Disposition"].startswith("attachment;")
+        assert "Signed contract.pdf" in response["Content-Disposition"]
+        assert response["Content-Type"] == "application/pdf"
+        assert response["X-Content-Type-Options"] == "nosniff"
+
+    def test_the_bytes_that_come_back_are_the_bytes_that_went_in(self, client):
+        from peopleos.apps.documents.factories import PDF_BYTES, DocumentFactory
+
+        document = DocumentFactory()
+        self._hr(client)
+
+        response = client.get(reverse("documents.DocumentDownloadView", kwargs={"pk": document.pk}))
+
+        assert b"".join(response.streaming_content) == PDF_BYTES
+
+    def test_replacing_something_already_replaced_comes_back_as_a_form_error(self, client):
+        """The link is not offered once a document has been replaced, but the
+        address can still be typed - and two people filing a replacement at the
+        same time would both have been offered it."""
+        from peopleos.apps.documents import services
+        from peopleos.apps.documents.factories import DocumentFactory
+
+        person = PersonFactory()
+        old, new = DocumentFactory(person=person), DocumentFactory(person=person)
+        services.supersede(old=old, new=new)
+        user = UserFactory(role=roles.HR)
+        client.force_login(user)
+
+        response = client.post(
+            f"{reverse('documents.DocumentUploadView', kwargs={'pk': person.pk})}?supersedes={old.pk}",
+            {
+                "document_type": old.document_type.pk,
+                "issued_on": "",
+                "expires_on": "",
+                "note": "",
+                "file": self._pdf(),
+            },
+        )
+
+        assert response.status_code == 200
+        assert "already been superseded" in response.content.decode()
+
+
+class TestTheListDoesNotGrowAQueryPerDocument:
+    def test_the_query_count_holds_as_documents_are_added(self, client):
+        from peopleos.apps.documents.factories import DocumentFactory
+
+        person = PersonFactory()
+        for _ in range(3):
+            DocumentFactory(person=person)
+        client.force_login(UserFactory(role=roles.HR))
+        url = reverse("documents.PersonDocumentListView", kwargs={"pk": person.pk})
+
+        baseline = _count_queries(client, url)
+
+        for _ in range(12):
+            DocumentFactory(person=person)
+
+        assert _count_queries(client, url) == baseline

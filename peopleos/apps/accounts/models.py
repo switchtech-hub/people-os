@@ -226,6 +226,18 @@ class Invitation(ProjectBaseModel):
         return False
 
 
+class ReadOutcome(models.TextChoices):
+    """Whether the reader actually got the record.
+
+    Without this a refused attempt and a successful read look identical in the
+    table, and the page that answers "who has seen my file" would name somebody
+    who was turned away. That is a worse answer than saying nothing.
+    """
+
+    GRANTED = "GRANTED", _("read")
+    DENIED = "DENIED", _("refused")
+
+
 class AccessLogQuerySet(models.QuerySet):
     def for_object(self, obj) -> "AccessLogQuerySet":
         """Every recorded read of one particular record."""
@@ -260,6 +272,17 @@ class AccessLog(ProjectBaseModel):
         verbose_name=_("record type"),
     )
     object_id = models.UUIDField(verbose_name=_("record"))
+    outcome = models.CharField(
+        max_length=10,
+        choices=ReadOutcome.choices,
+        default=ReadOutcome.GRANTED,
+        verbose_name=_("outcome"),
+        help_text=_(
+            "A refused attempt is recorded too. Somebody working through record "
+            "identifiers is the clearest signal of an insider problem this system "
+            "can produce, and it is invisible if only successes are kept."
+        ),
+    )
     view_name = models.CharField(max_length=200, verbose_name=_("view"))
     path = models.CharField(max_length=255, blank=True, verbose_name=_("path"))
     ip_address = models.GenericIPAddressField(null=True, blank=True, verbose_name=_("IP address"))

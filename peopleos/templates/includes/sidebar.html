@@ -19,7 +19,7 @@
     {% if perms.people.view_assignment %}
       <a href="{% url 'people.OrgChartView' %}" class="{% if request.resolver_match.url_name == 'people.OrgChartView' %}active{% endif %}">{% trans "Org chart" %}</a>
     {% endif %}
-    {% if perms.documents.view_document %}
+    {% if perms.documents.view_expiryalert %}
       <a href="{% url 'documents.UpcomingExpiryView' %}" class="{% if request.resolver_match.url_name == 'documents.UpcomingExpiryView' %}active{% endif %}">{% trans "Coming up" %}</a>
     {% endif %}
     {% if perms.people.view_dataquality %}

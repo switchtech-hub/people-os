@@ -18,6 +18,7 @@
             <th>{% trans "When" %}</th>
             <th>{% trans "Read by" %}</th>
             <th>{% trans "Record" %}</th>
+            <th>{% trans "Outcome" %}</th>
             <th>{% trans "From" %}</th>
           </tr>
         </thead>
@@ -27,6 +28,7 @@
               <td class="small">{{ entry.created_date|date:"j M Y, H:i" }}</td>
               <td class="small">{{ entry.user.full_name|default:entry.user.email }}</td>
               <td class="small">{{ entry.content_type }} · {{ entry.object_id }}</td>
+              <td>{% if entry.outcome == "DENIED" %}<span class="badge text-bg-warning">{% trans "refused" %}</span>{% else %}<span class="text-muted">{% trans "read" %}</span>{% endif %}</td>
               <td class="small text-muted">{{ entry.ip_address|default:"—" }}</td>
             </tr>
           {% empty %}

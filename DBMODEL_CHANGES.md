@@ -244,3 +244,16 @@ names to attnames. Worst kind of failure for a control like this: everything loo
 - Migration `documents/0003_remove_expiryalert_one_alert_per_threshold_per_thing_and_more.py`
   — adds a column, swaps a constraint. No data is rewritten.
 - Backwards compatible: yes.
+
+## 2026-09-18 — `AccessLog.outcome` (Festus Oyebami)
+
+- Adds `outcome` to `accounts.AccessLog` (`GRANTED` / `DENIED`), defaulting to `GRANTED`,
+  which is what every existing row is.
+- **Needed for the log to stay truthful.** Step 3.4 records refused attempts as well as
+  successful reads — somebody working through document identifiers to see which ones
+  answer is the clearest signal of an insider problem this system can produce, and it is
+  invisible if only successes are kept. Without this column a refusal and a read would
+  look identical, and the page that answers "who has seen my file" would name somebody
+  who was turned away. That is a worse answer than saying nothing.
+- Migration `accounts/0006_accesslog_outcome.py` — one column, default applied in place.
+- Backwards compatible: yes.
