@@ -22,6 +22,7 @@ from peopleos.apps.leave.choices import (
     DAYS_MAX_DIGITS,
     STATUTORY_ANNUAL_LEAVE_DAYS,
     AccrualMethod,
+    LeaveRequestStatus,
     LedgerEntryKind,
     ProrationRounding,
 )
@@ -376,3 +377,154 @@ class LeaveLedgerEntry(ProjectBaseModel):
         """Deleting an entry rewrites a balance and leaves nothing to say it
         happened. Correct it with another entry."""
         return False
+
+
+class ApprovalDelegation(ProjectBaseModel):
+    """Somebody standing in for an approver while they are away.
+
+    The commonest reason a request sits unanswered for a week is that the person
+    who should answer it is themselves on leave. This is the part of ADR-0011
+    that is not provisional: it is needed whatever the answer to the rest.
+    """
+
+    approver = models.ForeignKey(
+        "people.Person",
+        on_delete=models.PROTECT,
+        related_name="delegations_given",
+        verbose_name=_("approver"),
+    )
+    delegate = models.ForeignKey(
+        "people.Person",
+        on_delete=models.PROTECT,
+        related_name="delegations_held",
+        verbose_name=_("delegate"),
+    )
+    start_date = models.DateField(verbose_name=_("from"))
+    end_date = models.DateField(verbose_name=_("to"), help_text=_("Inclusive."))
+    reason = models.CharField(max_length=255, blank=True, verbose_name=_("reason"))
+
+    class Meta:
+        verbose_name = _("approval delegation")
+        verbose_name_plural = _("approval delegations")
+        ordering = ["-start_date"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(end_date__gte=models.F("start_date")),
+                name="delegation_ends_after_it_starts",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(approver=models.F("delegate")),
+                name="delegation_is_to_somebody_else",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.start_date} to {self.end_date}"
+
+
+class LeaveRequestQuerySet(models.QuerySet):
+    def waiting(self) -> "LeaveRequestQuerySet":
+        return self.filter(status=LeaveRequestStatus.SUBMITTED)
+
+
+class LeaveRequest(ProjectBaseModel):
+    """One request for time off, and everything that happened to it.
+
+    ``days`` is worked out from the working calendar at submission and stored,
+    not recomputed on the way past. A holiday gazetted after approval must not
+    silently change what somebody was told they were spending - see ADR-0011 and
+    the open question in Step 4.2.
+    """
+
+    person = models.ForeignKey(
+        "people.Person",
+        on_delete=models.PROTECT,
+        related_name="leave_requests",
+        verbose_name=_("person"),
+    )
+    leave_type = models.ForeignKey(
+        LeaveType,
+        on_delete=models.PROTECT,
+        related_name="requests",
+        verbose_name=_("leave type"),
+    )
+    start_date = models.DateField(verbose_name=_("first day away"))
+    end_date = models.DateField(verbose_name=_("last day away"), help_text=_("Inclusive."))
+    days = models.DecimalField(
+        max_digits=DAYS_MAX_DIGITS,
+        decimal_places=DAYS_DECIMAL_PLACES,
+        verbose_name=_("working days"),
+        help_text=_("Worked out from the calendar when it was submitted, and kept."),
+    )
+    status = models.CharField(
+        max_length=12,
+        choices=LeaveRequestStatus.choices,
+        default=LeaveRequestStatus.DRAFT,
+        verbose_name=_("status"),
+    )
+    note = models.CharField(max_length=255, blank=True, verbose_name=_("note"))
+    certificate = models.FileField(
+        upload_to="leave-certificates/%Y/",
+        max_length=255,
+        blank=True,
+        verbose_name=_("certificate"),
+        help_text=_("Required where the leave type says so."),
+    )
+
+    approvers = models.ManyToManyField(
+        "people.Person",
+        blank=True,
+        related_name="leave_requests_to_decide",
+        verbose_name=_("may decide this"),
+        help_text=_("Worked out at submission, so a later change of manager does not orphan it."),
+    )
+    submitted_at = models.DateTimeField(null=True, blank=True, verbose_name=_("submitted"))
+    decided_by = models.ForeignKey(
+        "people.Person",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="leave_decisions",
+        verbose_name=_("decided by"),
+    )
+    decided_at = models.DateTimeField(null=True, blank=True, verbose_name=_("decided"))
+    decision_reason = models.CharField(max_length=255, blank=True, verbose_name=_("reason"))
+    cancelled_at = models.DateTimeField(null=True, blank=True, verbose_name=_("cancelled"))
+
+    immutable_fields = ("person", "leave_type")
+
+    objects = LeaveRequestQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = _("leave request")
+        verbose_name_plural = _("leave requests")
+        ordering = ["-start_date"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(end_date__gte=models.F("start_date")),
+                name="leave_ends_after_it_starts",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(days__gte=Decimal("0.0")),
+                name="leave_days_not_negative",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["person", "-start_date"], name="leaverequest_person_idx"),
+            models.Index(fields=["status", "start_date"], name="leaverequest_status_idx"),
+        ]
+
+    def __str__(self) -> str:
+        """No name and no leave type: this reaches logs, and "sick leave for Ada"
+        in a log line says more about somebody than it should."""
+        return f"{self.days} days from {self.start_date}"
+
+    def can_be_deleted(self) -> bool:
+        """A refused request is part of why somebody did not take leave that
+        week. Cancel it; do not remove it."""
+        return False
+
+    def may_become(self, status: str) -> bool:
+        from peopleos.apps.leave.choices import ALLOWED_TRANSITIONS
+
+        return status in ALLOWED_TRANSITIONS.get(self.status, ())

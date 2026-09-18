@@ -1,0 +1,26 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Refuse leave" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "Refuse leave" %}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4" style="max-width: 42rem;">
+    <p class="small text-muted">
+      {{ leave_request.person.display_name }} ·
+      {{ leave_request.start_date|date:"j M" }} – {{ leave_request.end_date|date:"j M Y" }} ·
+      {{ leave_request.days }} {% trans "days" %}
+    </p>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+      {% for field in form %}
+        <div class="mb-3">
+          {{ field.label_tag }}{{ field }}
+          {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+          {% for error in field.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+        </div>
+      {% endfor %}
+      <button type="submit" class="btn btn-primary">{% trans "Refuse it" %}</button>
+      <a class="btn btn-link" href="{% url 'leave.LeaveApprovalListView' %}">{% trans "Back" %}</a>
+    </form>
+  </div>
+{% endblock %}

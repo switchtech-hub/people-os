@@ -19,6 +19,12 @@
     {% if perms.people.view_assignment %}
       <a href="{% url 'people.OrgChartView' %}" class="{% if request.resolver_match.url_name == 'people.OrgChartView' %}active{% endif %}">{% trans "Org chart" %}</a>
     {% endif %}
+    {% if perms.leave.view_leaverequest and request.user.has_staff_record %}
+      <a href="{% url 'leave.MyLeaveListView' %}" class="{% if request.resolver_match.url_name == 'leave.MyLeaveListView' %}active{% endif %}">{% trans "My leave" %}</a>
+    {% endif %}
+    {% if perms.leave.change_leaverequest and request.user.has_staff_record %}
+      <a href="{% url 'leave.LeaveApprovalListView' %}" class="{% if request.resolver_match.url_name == 'leave.LeaveApprovalListView' %}active{% endif %}">{% trans "Leave to decide" %}</a>
+    {% endif %}
     {% if perms.documents.view_expiryalert %}
       <a href="{% url 'documents.UpcomingExpiryView' %}" class="{% if request.resolver_match.url_name == 'documents.UpcomingExpiryView' %}active{% endif %}">{% trans "Coming up" %}</a>
     {% endif %}

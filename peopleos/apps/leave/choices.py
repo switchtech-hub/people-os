@@ -64,6 +64,8 @@ class LedgerEntryKind(models.TextChoices):
 
     OPENING = "OPENING", _("opening balance")
     ACCRUAL = "ACCRUAL", _("accrued")
+    TAKEN = "TAKEN", _("taken")
+    RETURNED = "RETURNED", _("returned")
     CORRECTION = "CORRECTION", _("correction")
 
 
@@ -71,3 +73,33 @@ class LedgerEntryKind(models.TextChoices):
 #: quarter of a day is not a thing anybody takes, and allowing one would produce
 #: balances nobody can reconcile against a timesheet.
 HALF = Decimal("0.5")
+
+
+class LeaveRequestStatus(models.TextChoices):
+    """Where a request has got to.
+
+    Explicit rather than a pair of booleans. "Approved but cancelled" and
+    "refused and then cancelled" are different things that a flag cannot tell
+    apart, and somebody will ask which one happened.
+    """
+
+    DRAFT = "DRAFT", _("draft")
+    SUBMITTED = "SUBMITTED", _("waiting for a decision")
+    APPROVED = "APPROVED", _("approved")
+    REFUSED = "REFUSED", _("refused")
+    CANCELLED = "CANCELLED", _("cancelled")
+
+
+#: What may follow what. Anything not listed here is refused, by name, rather
+#: than quietly allowed because nobody thought of it.
+ALLOWED_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    LeaveRequestStatus.DRAFT: (LeaveRequestStatus.SUBMITTED, LeaveRequestStatus.CANCELLED),
+    LeaveRequestStatus.SUBMITTED: (
+        LeaveRequestStatus.APPROVED,
+        LeaveRequestStatus.REFUSED,
+        LeaveRequestStatus.CANCELLED,
+    ),
+    LeaveRequestStatus.APPROVED: (LeaveRequestStatus.CANCELLED,),
+    LeaveRequestStatus.REFUSED: (),
+    LeaveRequestStatus.CANCELLED: (),
+}

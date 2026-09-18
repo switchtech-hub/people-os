@@ -1,0 +1,22 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Ask for leave" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "Ask for leave" %}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4" style="max-width: 42rem;">
+    <form method="post" enctype="multipart/form-data" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+      {% for field in form %}
+        <div class="mb-3">
+          {{ field.label_tag }}{{ field }}
+          {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+          {% for error in field.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+        </div>
+      {% endfor %}
+      <p class="form-text">{% trans "Weekends and public holidays are not counted." %}</p>
+      <button type="submit" class="btn btn-primary">{% trans "Send for approval" %}</button>
+      <a class="btn btn-link" href="{% url 'leave.MyLeaveListView' %}">{% trans "Cancel" %}</a>
+    </form>
+  </div>
+{% endblock %}

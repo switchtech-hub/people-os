@@ -1,0 +1,156 @@
+"""Asking for leave, and deciding it.
+
+Scope and permission are separate here as everywhere else. Holding
+``change_leaverequest`` says a team lead may decide requests; whether they may
+decide *this* one is ``approval.may_decide``, read from the approvers recorded
+when it was submitted.
+"""
+
+from typing import Any
+
+from django.contrib import messages
+from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
+from django.core.exceptions import ValidationError
+from django.db.models import QuerySet
+from django.http import Http404, HttpResponse
+from django.shortcuts import get_object_or_404, redirect
+from django.utils.translation import gettext_lazy as _
+from django.views.generic import FormView, ListView, View
+
+from peopleos.apps.leave import approval, workflow
+from peopleos.apps.leave.forms import LeaveRequestForm, RefuseLeaveForm
+from peopleos.apps.leave.models import LeaveRequest
+from peopleos.apps.people.models import Person
+
+
+class MyPersonMixin:
+    """The signed-in person's own record, or 404.
+
+    Somebody with a login and no staff record - which happens while a joiner is
+    being set up - cannot ask for leave, and says so rather than erroring.
+    """
+
+    def dispatch(self, request, *args: Any, **kwargs: Any):  # type: ignore[no-untyped-def]
+        self.person = get_object_or_404(Person, user=request.user)
+        return super().dispatch(request, *args, **kwargs)  # type: ignore[misc]
+
+
+class MyLeaveListView(LoginRequiredMixin, PermissionRequiredMixin, MyPersonMixin, ListView):
+    template_name = "leave/my_leave.html"
+    permission_required = "leave.view_leaverequest"
+    context_object_name = "requests"
+
+    def get_queryset(self) -> QuerySet:
+        return (
+            LeaveRequest.objects.filter(person=self.person)
+            .select_related("leave_type", "decided_by")
+            .order_by("-start_date")
+        )
+
+
+class LeaveRequestCreateView(LoginRequiredMixin, PermissionRequiredMixin, MyPersonMixin, FormView):
+    template_name = "leave/request_form.html"
+    permission_required = "leave.add_leaverequest"
+    form_class = LeaveRequestForm
+
+    def get_form_kwargs(self) -> dict[str, Any]:
+        kwargs = super().get_form_kwargs()
+        kwargs["person"] = self.person
+        return kwargs
+
+    def form_valid(self, form):  # type: ignore[no-untyped-def]
+        try:
+            workflow.submit(
+                person=self.person,
+                leave_type=form.cleaned_data["leave_type"],
+                start=form.cleaned_data["start_date"],
+                end=form.cleaned_data["end_date"],
+                note=form.cleaned_data.get("note", ""),
+                certificate=form.cleaned_data.get("certificate"),
+            )
+        except ValidationError as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        messages.success(self.request, _("Sent for approval."))
+        return redirect("leave.MyLeaveListView")
+
+
+class LeaveApprovalListView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
+    """What this person has been asked to decide."""
+
+    template_name = "leave/to_decide.html"
+    permission_required = "leave.change_leaverequest"
+    context_object_name = "requests"
+
+    def get_queryset(self) -> QuerySet:
+        person = getattr(self.request.user, "person", None)
+        if person is None:
+            return LeaveRequest.objects.none()
+        return (
+            LeaveRequest.objects.waiting()
+            .filter(approvers=person)
+            .exclude(person=person)
+            .select_related("person", "leave_type")
+            .order_by("start_date")
+        )
+
+
+class DecideMixin:
+    """Resolve the request through who may decide it, not through the model."""
+
+    def get_request_object(self) -> LeaveRequest:
+        found = get_object_or_404(LeaveRequest, pk=self.kwargs["pk"])  # type: ignore[attr-defined]
+        if not approval.may_decide(self.request.user, found):  # type: ignore[attr-defined]
+            raise Http404("Not yours to decide.")
+        return found
+
+
+class ApproveLeaveView(LoginRequiredMixin, PermissionRequiredMixin, DecideMixin, View):
+    permission_required = "leave.change_leaverequest"
+
+    def post(self, request, *args: Any, **kwargs: Any) -> HttpResponse:
+        found = self.get_request_object()
+        try:
+            workflow.approve(request=found, decided_by=request.user.person)
+        except ValidationError as error:
+            messages.error(request, error.messages[0])
+        else:
+            messages.success(request, _("Approved, and the days taken from their balance."))
+        return redirect("leave.LeaveApprovalListView")
+
+
+class RefuseLeaveView(LoginRequiredMixin, PermissionRequiredMixin, DecideMixin, FormView):
+    template_name = "leave/refuse_form.html"
+    permission_required = "leave.change_leaverequest"
+    form_class = RefuseLeaveForm
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        context["leave_request"] = self.get_request_object()
+        return context
+
+    def form_valid(self, form):  # type: ignore[no-untyped-def]
+        found = self.get_request_object()
+        try:
+            workflow.refuse(request=found, decided_by=self.request.user.person, reason=form.cleaned_data["reason"])
+        except ValidationError as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        messages.success(self.request, _("Refused, and they have been told why."))
+        return redirect("leave.LeaveApprovalListView")
+
+
+class CancelLeaveView(LoginRequiredMixin, PermissionRequiredMixin, MyPersonMixin, View):
+    """Calling off your own request. Deciding somebody else's is not this."""
+
+    permission_required = "leave.add_leaverequest"
+
+    def post(self, request, *args: Any, **kwargs: Any) -> HttpResponse:
+        found = get_object_or_404(LeaveRequest, pk=kwargs["pk"], person=self.person)
+        try:
+            workflow.cancel(request=found, cancelled_by=self.person)
+        except ValidationError as error:
+            messages.error(request, error.messages[0])
+        else:
+            messages.success(request, _("Cancelled."))
+        return redirect("leave.MyLeaveListView")

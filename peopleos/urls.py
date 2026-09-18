@@ -10,6 +10,7 @@ urlpatterns = [
     path("accounts/", include("peopleos.apps.accounts.urls")),
     path("people/", include("peopleos.apps.people.urls")),
     path("documents/", include("peopleos.apps.documents.urls")),
+    path("leave/", include("peopleos.apps.leave.urls")),
     path("admin/", admin.site.urls),
     path("", include("peopleos.apps.core.urls")),
 ]

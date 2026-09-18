@@ -330,3 +330,27 @@ names to attnames. Worst kind of failure for a control like this: everything loo
 - Migration `leave/0004_leavetype_accrual_method_and_more.py` — two nullable columns and
   one new table. Nothing existing is rewritten.
 - Backwards compatible: yes.
+
+## 2026-09-18 — `LeaveRequest` and `ApprovalDelegation` (Festus Oyebami)
+
+- Adds `leave.LeaveRequest` with an explicit status rather than a pair of booleans.
+  "Approved but cancelled" and "refused and then cancelled" are different things a flag
+  cannot tell apart, and somebody will ask which one happened. `ALLOWED_TRANSITIONS` names
+  what may follow what; anything else is refused by name rather than quietly allowed.
+- `days` is worked out from the working calendar at submission **and stored**, not
+  recomputed on the way past. A holiday gazetted after approval must not silently change
+  what somebody was told they were spending.
+- `approvers` is a many-to-many fixed at submission. A manager who moves on afterwards
+  keeps the ability to finish deciding what they were asked, and a new manager does not
+  silently inherit it.
+- Adds `leave.ApprovalDelegation`: somebody standing in while an approver is away. Two
+  check constraints — it cannot end before it starts, and nobody delegates to themselves.
+- Adds `TAKEN` and `RETURNED` to `LedgerEntryKind`. Approval writes a negative entry;
+  cancelling before the start writes a positive one. Cancelling leave already taken
+  writes nothing, because that is a different act and calling both "cancel" is how a
+  balance quietly grows.
+- `can_be_deleted()` returns `False` on both. A refused request is part of why somebody
+  did not take leave that week.
+- Migration `leave/0005_alter_leaveledgerentry_kind_approvaldelegation_and_more.py` — two
+  new tables, one join table, and a no-op choices change. Nothing existing is rewritten.
+- Backwards compatible: yes.

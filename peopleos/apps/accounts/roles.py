@@ -39,6 +39,11 @@ GROUP_WIDE_ROLES = frozenset({HR, FINANCE, EXECUTIVE_DIRECTOR})
 ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
     EMPLOYEE: (
         "accounts.access_application",
+        # Asking for leave and seeing their own requests. Deciding one is
+        # change_leaverequest, which they do not hold.
+        "leave.view_leaverequest",
+        "leave.add_leaverequest",
+        "leave.view_leavetype",
         # Their own documents, and nobody else's - scope sees to that. Somebody
         # should be able to fetch their own contract without asking HR for it.
         "documents.view_document",
@@ -59,6 +64,12 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
     ),
     TEAM_LEAD: (
         "accounts.access_application",
+        # A team lead decides their reports' leave. Whether they may decide a
+        # particular request is scope, not this - see approval.may_decide.
+        "leave.view_leaverequest",
+        "leave.add_leaverequest",
+        "leave.change_leaverequest",
+        "leave.view_leavetype",
         "core.view_department",
         "core.view_location",
         # Name, role and department for their own team. Deliberately no contact,
@@ -111,6 +122,15 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         # What is coming up across the Group, by name. Separate from
         # view_document, which an employee holds for their own file.
         "documents.view_expiryalert",
+        # HR sees the queue and can unstick a request when a manager is
+        # unreachable - ADR-0011.
+        "leave.view_leaverequest",
+        "leave.add_leaverequest",
+        "leave.change_leaverequest",
+        "leave.view_leavetype",
+        "leave.view_leaveledgerentry",
+        "leave.view_approvaldelegation",
+        "leave.add_approvaldelegation",
         "people.view_employment",
         "people.add_employment",
         "people.change_employment",

@@ -1,0 +1,10 @@
+{% autoescape off %}{% load i18n %}{% blocktrans trimmed %}Hello,{% endblocktrans %}
+
+{% if what == "submitted" %}{% blocktrans trimmed with person=request.person.display_name %}{{ person }} has asked for leave and it is waiting for a decision.{% endblocktrans %}{% elif what == "approved" %}{% blocktrans trimmed %}Your leave has been approved.{% endblocktrans %}{% elif what == "refused" %}{% blocktrans trimmed %}Your leave request was not approved.{% endblocktrans %}{% else %}{% blocktrans trimmed %}Your leave request has been cancelled.{% endblocktrans %}{% endif %}
+
+{% trans "Dates:" %} {{ request.start_date|date:"j F Y" }} {% trans "to" %} {{ request.end_date|date:"j F Y" }}
+{% trans "Working days:" %} {{ request.days }}
+{% if request.decision_reason %}{% trans "Reason:" %} {{ request.decision_reason }}{% endif %}
+
+{% trans "Greenswitch People OS" %}
+{% endautoescape %}

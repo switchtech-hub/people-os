@@ -1,0 +1,44 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "My leave" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "My leave" %}{% endblock %}
+{% block content %}
+  <div class="d-flex justify-content-end mb-3">
+    <a class="btn btn-sm btn-primary" href="{% url 'leave.LeaveRequestCreateView' %}">{% trans "Ask for leave" %}</a>
+  </div>
+  <div class="card bg-white p-4">
+    {% if requests %}
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th>{% trans "Dates" %}</th><th>{% trans "Type" %}</th><th>{% trans "Days" %}</th>
+            <th>{% trans "Status" %}</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in requests %}
+            <tr>
+              <td class="text-nowrap">{{ item.start_date|date:"j M" }} – {{ item.end_date|date:"j M Y" }}</td>
+              <td>{{ item.leave_type.name }}</td>
+              <td>{{ item.days }}</td>
+              <td>
+                {{ item.get_status_display }}
+                {% if item.decision_reason %}<br><span class="text-muted small">{{ item.decision_reason }}</span>{% endif %}
+              </td>
+              <td class="text-end">
+                {% if item.status == "SUBMITTED" or item.status == "APPROVED" %}
+                  <form method="post" action="{% url 'leave.CancelLeaveView' item.pk %}">
+                    {% csrf_token %}
+                    <button class="btn btn-sm btn-outline-secondary">{% trans "Cancel" %}</button>
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "Nothing asked for yet." %}</p>
+    {% endif %}
+  </div>
+{% endblock %}
