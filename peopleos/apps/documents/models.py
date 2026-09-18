@@ -15,6 +15,7 @@ trusting the filesystem.
 
 import hashlib
 
+from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.postgres.fields import ArrayField
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -209,3 +210,87 @@ def checksum_of(upload) -> str:
         digest.update(chunk)
     upload.seek(position)
     return digest.hexdigest()
+
+
+class ExpiryAlertQuerySet(models.QuerySet):
+    def about(self, obj) -> "ExpiryAlertQuerySet":
+        from django.contrib.contenttypes.models import ContentType
+
+        return self.filter(content_type=ContentType.objects.get_for_model(obj), object_id=obj.pk)
+
+
+class ExpiryAlert(ProjectBaseModel):
+    """A record that somebody was warned, not only an email that was sent.
+
+    The whole step turns on this table existing. An engine that decides what to
+    send by looking at the calendar sends nothing when it misses a day, and
+    sends everything twice when it runs twice. An engine that decides by looking
+    at what it has already recorded does neither, and can be run every hour by
+    anything that can run a command.
+
+    It is also the answer to "nobody told me". A warning that left no trace is
+    indistinguishable from one that was never sent.
+
+    Generic rather than a foreign key to ``Document`` on purpose. Step 3.3 puts
+    contract ends and probation ends through the same engine, and the roadmap
+    asks that adding a kind of expiring thing take no change to the sending
+    code. ``AccessLog`` already records "something happened to this object" the
+    same way, so this is the house pattern rather than a new one.
+    """
+
+    content_type = models.ForeignKey(
+        "contenttypes.ContentType",
+        on_delete=models.PROTECT,
+        related_name="+",
+        verbose_name=_("record type"),
+    )
+    object_id = models.UUIDField(verbose_name=_("record"))
+    subject = GenericForeignKey("content_type", "object_id")
+
+    threshold_days = models.PositiveSmallIntegerField(
+        verbose_name=_("days before expiry"),
+        help_text=_("Which warning this is. One row per threshold, per thing."),
+    )
+    expires_on = models.DateField(
+        verbose_name=_("expires on"),
+        help_text=_("Copied in, so the record still reads correctly if the date is later corrected."),
+    )
+    sent_to = models.EmailField(blank=True, verbose_name=_("sent to"))
+    emailed = models.BooleanField(
+        default=True,
+        verbose_name=_("an email was sent"),
+        help_text=_(
+            "False when this threshold had already been overtaken by a nearer one "
+            "before anything ran - recorded so it is not warned about later, but "
+            "nobody was emailed twice about the same document in one run."
+        ),
+    )
+
+    objects = ExpiryAlertQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = _("expiry alert")
+        verbose_name_plural = _("expiry alerts")
+        ordering = ["-created_date"]
+        constraints = [
+            # What makes running the command twice harmless. Not a convention,
+            # not a check in the code that somebody can route around later - the
+            # database will not hold a second warning at the same threshold
+            # about the same thing.
+            models.UniqueConstraint(
+                fields=["content_type", "object_id", "threshold_days"],
+                name="one_alert_per_threshold_per_thing",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["content_type", "object_id"], name="expiryalert_subject_idx"),
+        ]
+
+    def __str__(self) -> str:
+        """No filename and no person's name: this reaches logs and the admin."""
+        return f"{self.threshold_days}-day warning, expiry {self.expires_on}"
+
+    def can_be_deleted(self) -> bool:
+        """Deleting one would make the same warning send again, and would erase
+        the evidence that somebody was told."""
+        return False

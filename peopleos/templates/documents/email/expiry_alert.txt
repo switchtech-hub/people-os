@@ -1,0 +1,13 @@
+{% autoescape off %}{% load i18n %}{% blocktrans trimmed %}Hello,{% endblocktrans %}
+
+{% blocktrans trimmed with type=document.document_type.name person=document.person.display_name %}The {{ type }} on file for {{ person }} is coming up for expiry.{% endblocktrans %}
+
+{% trans "Expires on:" %} {{ document.expires_on|date:"j F Y" }}
+{% if days_left > 0 %}{% blocktrans trimmed count days=days_left %}That is {{ days }} day away.{% plural %}That is {{ days }} days away.{% endblocktrans %}{% else %}{% trans "That date has passed." %}{% endif %}
+
+{% blocktrans trimmed %}Somebody needs to obtain the replacement and file it. Once it is filed against the same person, mark it as superseding this one so the history stays intact.{% endblocktrans %}
+
+{% blocktrans trimmed %}You will not be warned about this document again unless a nearer threshold comes round.{% endblocktrans %}
+
+{% trans "Greenswitch People OS" %}
+{% endautoescape %}

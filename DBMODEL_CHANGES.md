@@ -206,3 +206,27 @@ names to attnames. Worst kind of failure for a control like this: everything loo
   which makes `file.url` return a real-looking path. With `None` it raises.
 - Migration `documents/0001_initial.py` — two new tables, nothing existing touched.
 - Backwards compatible: yes.
+
+## 2026-09-18 — `ExpiryAlert` (Festus Oyebami)
+
+- Adds `documents.ExpiryAlert`: a record that somebody was warned, not only an email
+  that was sent. `created_date` is when; `sent_to` is where it went; `threshold_days`
+  says which warning it was.
+- **`UniqueConstraint(content_type, object_id, threshold_days)`** is what makes running
+  the command twice harmless. Not a convention in the code that a later change can route
+  around — the database will not hold a second warning at the same threshold about the
+  same thing, even if two runs overlap.
+- Generic (`content_type` + `object_id`) rather than a foreign key to `Document`,
+  matching `accounts.AccessLog`. Step 3.3 puts contract ends and probation ends through
+  the same engine and asks that adding a kind of expiring thing take no change to the
+  sending code.
+- `expires_on` is copied onto the row so the record still reads correctly if the date is
+  afterwards corrected.
+- `emailed` is False for a threshold already overtaken by a nearer one before anything
+  ran — recorded so it does not resurface, without anybody being emailed twice about one
+  document in a single run.
+- `can_be_deleted()` returns `False`: deleting a row would make the same warning send
+  again and would erase the evidence that somebody was told.
+- Migration `documents/0002_expiryalert.py` — one new table, nothing existing touched.
+- Settings: `DOCUMENT_EXPIRY_ALERT_DAYS`, default `[60, 30, 7]`.
+- Backwards compatible: yes.

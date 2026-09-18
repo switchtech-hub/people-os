@@ -178,6 +178,9 @@ MEDIA_ROOT = BASE_DIR / "private-media"
 # hand out a link and no future URLconf is invited to make one work.
 MEDIA_URL = None
 DOCUMENT_MAX_UPLOAD_BYTES = env.int("DOCUMENT_MAX_UPLOAD_BYTES", default=10 * 1024 * 1024)
+# Days before expiry at which a warning is sent. Configuration, so moving
+# them is a setting rather than a deployment.
+DOCUMENT_EXPIRY_ALERT_DAYS = env.list("DOCUMENT_EXPIRY_ALERT_DAYS", cast=int, default=[60, 30, 7])
 
 # --- Security ---
 SESSION_COOKIE_HTTPONLY = True
