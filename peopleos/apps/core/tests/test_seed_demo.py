@@ -131,22 +131,54 @@ class TestWhatItBuilds:
             call_command("seed_demo", "--password", PASSWORD)
 
     def test_reset_works_after_somebody_has_actually_used_the_system(self):
-        """The first --reset failed here.
+        """This has now failed twice, for two different reasons.
 
-        The access log holds a protected foreign key to the user who did the
-        reading, so once a demo account has opened anybody's record it can no
-        longer be deleted. Seeding into an untouched database hid it; a reviewer
-        running the walkthrough twice would have hit it immediately.
+        Every model inheriting ProjectBaseModel points at the user who created
+        or last changed it with a PROTECT foreign key, so a demo account cannot
+        be deleted while any row it ever touched still refers to it. The access
+        log blocked it first; Invitation blocked it again the moment Step 2.7
+        introduced one.
+
+        So this does not test one table. It uses the system the way a reviewer
+        would - reads a record, writes one, and creates an account - and then
+        resets. Anything added later that records who did something will fail
+        here rather than in front of whoever is trying to run the walkthrough a
+        second time.
         """
         from django.test import Client
 
+        from peopleos.apps.accounts.models import Invitation
+
         call_command("seed_demo", "--password", PASSWORD)
         person = Person.objects.get(legal_name="Amara Eze")
+        hr = User.objects.get(email="hr@demo.test")
         client = Client(SERVER_NAME="localhost")
-        client.force_login(User.objects.get(email="hr@demo.test"))
+        client.force_login(hr)
+
+        # Read one record: writes an access log entry.
         assert client.get(f"/people/{person.pk}/").status_code == 200
+        # Change one: writes created_user and modified_user on a fresh row.
+        assert (
+            client.post(
+                f"/people/{person.pk}/bank/",
+                {"bank_name": "Demo Bank", "account_name": "Amara Eze", "account_number": "0123456789"},
+            ).status_code
+            == 302
+        )
+        # Create an account: writes an Invitation that protects its creator.
+        unassigned = Person.objects.get(legal_name="Yakubu Musa")
+        assert (
+            client.post(
+                f"/people/{unassigned.pk}/login/",
+                {"email": "yakubu.musa@example.test", "role": "EMPLOYEE"},
+            ).status_code
+            == 302
+        )
+
         assert AccessLog.objects.exists()
+        assert Invitation.objects.exists()
 
         call_command("seed_demo", "--reset", "--password", PASSWORD)
 
         assert Person.objects.count() == 16
+        assert Invitation.objects.count() == 0

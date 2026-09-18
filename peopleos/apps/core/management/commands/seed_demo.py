@@ -19,9 +19,11 @@ import os
 import secrets
 from decimal import Decimal
 
+from django.apps import apps
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, transaction
+from django.db.models import Q
 
 from peopleos.apps.accounts import roles
 from peopleos.apps.accounts.models import AccessLog, EntityMembership, User
@@ -39,6 +41,7 @@ from peopleos.apps.people.models import (
     SalaryRecord,
     StatutoryIdentity,
 )
+from peopleos.lib.models import ProjectBaseModel
 
 TODAY = dt.date.today()
 
@@ -122,6 +125,13 @@ class Command(BaseCommand):
         the models are built to refuse it. A local demo database is the
         exception, which is why the DEBUG check above is not negotiable.
         """
+        # Captured before the people go, because the link lives on Person.
+        # Anybody given a login during a demo run is part of the demo world and
+        # has to go with it - otherwise a reviewer who follows the walkthrough
+        # leaves an account behind every time they run it, and the next reset
+        # trips over their invitation.
+        demo_logins = set(Person.objects.exclude(user=None).values_list("user_id", flat=True))
+
         ProfileChangeRequest.objects.all().delete()
         # Salary records supersede one another through a protected foreign key,
         # so the chain has to be broken before any of them will go.
@@ -138,8 +148,29 @@ class Command(BaseCommand):
         # It also means demo users cannot be removed until their entries are, so
         # a local reset clears both. Nothing outside this command may do that.
         AccessLog.objects.all().delete()
-        User.objects.filter(email__endswith="@demo.test").delete()
+        self._release_audit_references()
+        User.objects.filter(Q(email__endswith="@demo.test") | Q(pk__in=demo_logins)).delete()
         self.stdout.write(self.style.WARNING("Cleared people, demo users and everything hanging off them."))
+
+    def _release_audit_references(self) -> None:
+        """Let go of created_user and modified_user so the demo users can go.
+
+        Every model inheriting ProjectBaseModel carries those two as PROTECT
+        foreign keys, so a user cannot be removed while any row they ever
+        touched still points at them. That is the right behaviour everywhere
+        else - an audit trail that can lose its actor is not one - and it means
+        a reset has to release them first.
+
+        Listing the tables that block it by hand has already gone wrong twice:
+        the access log first, then Invitation the moment Step 2.7 introduced
+        one. Asking Django which models inherit the base is the only version
+        that is still correct when the next model arrives, and there will be a
+        next model.
+        """
+        for model in apps.get_models():
+            if not issubclass(model, ProjectBaseModel):
+                continue
+            model._base_manager.update(created_user=None, modified_user=None)
 
     def _reference_data(self) -> tuple[dict, dict]:
         entities = {e.code: e for e in Entity.objects.all()}
