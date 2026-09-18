@@ -19,8 +19,7 @@ Each step has the same shape:
 
 ### A note on specification depth
 
-Stages 0 to 3 are written in full: every step has a branch, a build list and
-acceptance criteria. Stage 4 has its steps named and described but not yet given
+Stages 0 to 4 are written in full: every step has a branch, a build list and
 acceptance criteria. Stages 5 to 11 are written at stage level only.
 
 That is deliberate, not laziness. Specifying step-by-step work six months ahead of
@@ -718,25 +717,332 @@ they come from her in writing before 3.1 rather than after 3.4.
 
 **Goal:** leave with real balances. The first module employees use every month.
 
-**Estimate:** 12 days. **HR review: YES.**
+**Estimate:** 12 days. **HR review: YES.** **Demo to Funso:** yes.
 
-- **4.1** `LeaveType` as configuration — name, paid/unpaid, accrual rule, carry-over
-  rule, whether it needs a certificate, which contract types it applies to
-- **4.2** The entitlement and accrual engine. Statutory floor is 6 working days after
-  12 months' continuous service; we grant more. **Get the actual policy from Phibi
-  per contract type — do not invent it**
-- **4.3** `PublicHoliday` as editable data. Nigerian holidays are gazetted, sometimes
-  at a few days' notice. A hard-coded calendar is wrong by design
-- **4.4** Request and approval workflow, routed to the line manager, HR visible.
-  **Delegated approver for when the approver is the one on leave**
-- **4.5** Balance views for employee, team lead and HR. Team leave calendar
-- **4.6** Half-days, and leave spanning a holiday or weekend
+This is the first thing in People OS that ordinary colleagues will open without
+being asked to. Everything so far has been used by HR, by a line manager, or by
+somebody looking at their own record once. Leave is used by everybody, every
+month, and it is the module that decides whether the system is thought of as
+useful or as another thing to fill in.
 
-**The single most likely bug in this stage** is the working-day calculation across
-weekends, public holidays and half-days. Write those tests first, and write them
-against real 2026 dates.
+It is also the stage where being wrong is expensive in a new way. A wrong salary
+history is embarrassing; a wrong leave balance is somebody being told they cannot
+take the week they have already booked flights for.
 
-**→ HR REVIEW MILESTONE.**
+### A change to the order, and why
+
+The stage summary ran `LeaveType → entitlement → holidays → workflow → views →
+half-days`. That puts the working calendar third and half-days last, and both are
+needed by everything above them: an entitlement of "twenty working days" means
+nothing until something can say which days are working days, and the half-day is
+not a decoration on the end, it is a unit the whole ledger has to be denominated
+in.
+
+So the calendar moves to 4.2, ahead of entitlement, and the genuinely peripheral
+edges stay at 4.6. Nothing is dropped.
+
+### Before you start — what only Phibi can answer
+
+Ask for these in one conversation, in writing, before 4.1. They are facts about
+the Group, not defaults to be chosen, and every one of them is cheap to get now
+and expensive to retrofit once balances exist and people have planned around
+them.
+
+| Question | Blocks |
+|---|---|
+| The entitlement in working days, per contract type, including whether interns and NYSC members get any | 4.3 |
+| Whether entitlement accrues monthly or is granted whole at the start of the year | 4.3 |
+| What a joiner part-way through the year gets, and how it is rounded | 4.3, 4.6 |
+| Whether unused days carry over, how many, and when the carried days expire | 4.6 |
+| Which types exist beyond annual: sick, compassionate, study, maternity, paternity, unpaid | 4.1 |
+| Which of those need a certificate, and after how many days | 4.1, 4.4 |
+| Whether a manager may approve their own leave, and who approves the Executive Director's | 4.4 |
+| Whether leave can be taken before probation ends | 4.4 |
+| What happens to an untaken balance when somebody leaves | 4.6, and Stage 9 |
+
+**Do not choose a default for any of these.** "Twenty days, accrued monthly,
+five carried over" is the most common answer in Nigeria and would be a perfectly
+reasonable guess, which is exactly what makes it dangerous: it will look right,
+nobody will check it, and the first person to notice will be somebody who was
+refused leave they were entitled to.
+
+### The statutory floor, and what it does not settle
+
+The Labour Act sets a floor of **six working days of paid annual leave after
+twelve months' continuous service**. The Group grants more than that, so the floor
+is not the policy — but it is the line below which no configuration may fall, and
+4.3 should refuse to save a leave type that goes under it rather than trusting
+whoever is typing.
+
+Two things the floor does not settle and that Phibi should be asked about
+explicitly, because they are where Nigerian practice varies most:
+
+- **Sick leave.** The Labour Act provides for paid sick leave on production of a
+  medical certificate, separately from annual leave. Confirm the current terms
+  with Phibi rather than taking that sentence as the law — and confirm whether
+  the Group's own policy is more generous, because if it is, the policy governs.
+  What matters for the build is whether sick days come out of the annual balance
+  or sit in their own, and that must be a written answer rather than whichever
+  way the first leave type happens to be configured.
+- **Maternity and paternity** carry their own rules on service qualification and
+  on what proportion of pay continues, and Nigerian practice varies between what
+  the Act requires and what employers actually grant. Get the Group's terms in
+  writing from Phibi, with the qualifying period stated. Model them as leave types
+  that accrue nothing and are granted on eligibility, so the entitlement engine
+  in 4.3 does not have to know anything special about them.
+
+Neither is a question the development team can answer, and neither should be
+guessed at from a template.
+
+### Two decisions to write up, not to settle alone
+
+Both follow the `docs/adr/` process, and both are cheaper to answer now than
+after a balance exists.
+
+- **Whose approval, for somebody split across two entities.** A person assigned
+  60/40 can report to two line managers, and the whole register is built around
+  the fact that shared-service people exist — the roster import was rewritten in
+  Step 2.5a precisely because the first version could not hold one. Does either
+  manager approve, must both, or does one entity own the person for leave
+  purposes? The org chart already knows both managers; what it does not know is
+  which of them is answerable. **The expiry alerts in Step 3.3 already send to
+  both**, which is right for a warning and is not an answer for an approval.
+- **Whether a balance is stored or derived.** A stored number is fast and drifts;
+  a ledger of entries is always right and costs a sum. The rest of this codebase
+  supersedes rather than overwrites, and 4.3 below assumes a ledger — but it is
+  a decision, and the alternative should be refused on the record rather than
+  never considered.
+
+---
+
+### Step 4.1 — LeaveType as configuration
+
+**Branch:** `feature/POS-4.1-leave-types`
+**Depends on:** 2.2
+
+**Build**
+- `apps/leave` with `LeaveType` as **configuration, not a list in the code**:
+  name, whether it is paid, whether it accrues, the entitlement in working days,
+  which contract types it applies to, whether a certificate is required and after
+  how many days, whether it may be taken before probation ends, and whether it
+  may be taken in half-days
+- A seed migration with the types Phibi confirms, and no others
+- Retirement rather than deletion, as with `DocumentType`
+
+**Why the shape matters more than the content.** The list of leave types is the
+part of this stage most likely to be wrong on the first attempt and most likely to
+change after the first year. Making it a row rather than a branch in the code is
+what allows it to be corrected in the review rather than in a release.
+
+**Acceptance criteria**
+- [ ] Adding a leave type requires no code change and no migration
+- [ ] A type limited to certain contract types is offered to nobody else
+- [ ] A type below the statutory floor is refused with a message saying so
+- [ ] Retiring a type leaves every request already taken under it intact
+- [ ] The paid/unpaid flag is recorded and nothing acts on it yet — that is Stage 9
+
+---
+
+### Step 4.2 — The working calendar
+
+**Branch:** `feature/POS-4.2-working-calendar`
+**Depends on:** 4.1
+
+**Build**
+- `PublicHoliday` as **editable data**: date, name, and which entities it applies
+  to — a holiday can be declared for one state and not another
+- A seed migration with the 2026 and 2027 Nigerian public holidays as known today
+- `working_days_between(start, end)` and `add_working_days(start, count)`, both
+  honouring weekends and holidays
+- A management command to list the holidays in a year, so somebody can check the
+  calendar without reading the database
+
+**This is where the stage's worst bug lives.** The roadmap has said so since it
+was written, and it is worth being specific about what it looks like:
+
+- A leave request of "Monday to Friday" is five days. The same request across a
+  Monday public holiday is four, and the person expects to be told that before
+  they submit rather than after.
+- **Nigerian public holidays are gazetted at short notice**, sometimes days
+  ahead, and the Eid dates move with the moon. A calendar hard-coded in Python is
+  wrong by design, and a calendar loaded once at deploy is wrong by the second
+  week of Ramadan.
+- A holiday declared *after* leave was approved changes a balance that somebody
+  has already been told. Decide whether it is recalculated or honoured as
+  approved — and whichever it is, say so on the screen.
+- Weekends are Saturday and Sunday here, and that is an assumption worth writing
+  down rather than leaving in a `weekday() < 5`.
+
+**Write these tests first, against real 2026 dates**, before any of the code:
+a week containing a Tuesday holiday; a request starting on a Saturday; a request
+of a single day that is itself a holiday; the boundary at the end of December.
+
+**Acceptance criteria**
+- [ ] Adding a public holiday requires no code change and no deployment
+- [ ] `working_days_between` is inclusive of both ends and never counts a weekend
+      or a holiday
+- [ ] A holiday that applies to one entity does not shorten leave at another
+- [ ] Every test uses fixed 2026 and 2027 dates, never `date.today()`
+- [ ] A one-day request on a public holiday costs nothing and says why
+
+---
+
+### Step 4.3 — Entitlement and the leave ledger
+
+**Branch:** `feature/POS-4.3-entitlement`
+**Depends on:** 4.2
+
+**Build**
+- `LeaveLedgerEntry`: person, leave type, working days as a signed decimal, the
+  reason, the date it takes effect, and what caused it. Append-only, like
+  `AccessLog` — a correction is another entry, never an edit
+- Accrual as entries, generated by a command that is idempotent and safe to run
+  every hour, exactly as `send_expiry_alerts` is
+- `balance_for(person, leave_type, on)` as a sum over entries
+- Pro-rata for somebody who joined part-way through the year
+
+**Why a ledger rather than a number.** A stored balance is a number that drifts,
+and the drift is invisible until somebody disputes it and nobody can reconstruct
+how it got there. A ledger answers "why do I have 14.5 days" with a list. It is
+also the only version that survives a correction: the entry that took two days
+off in error stays, and another entry puts them back, and the history says what
+happened. That is the same reason salary is superseded rather than overwritten.
+
+**Half a day is a real unit.** Store working days as a decimal with one place, not
+an integer, and not a float. This is the decision that is painful to change later,
+because it is in every row.
+
+**The accrual command must be idempotent.** Same rule as Step 3.2: what has
+already been written is not written again, and running it twice in a minute is
+harmless. An accrual that double-posts because a scheduler retried is a balance
+nobody can trust again.
+
+**Acceptance criteria**
+- [ ] A balance is a sum over entries and is never stored
+- [ ] Running the accrual twice produces one set of entries
+- [ ] An accrual missed for a month is still posted, once, at the next run
+- [ ] A correction is an entry; no path edits or deletes one
+- [ ] Somebody who joined in September gets a pro-rata entitlement, rounded the
+      way Phibi specified and not the way that seemed natural
+- [ ] Balances are correct to half a day, and a test proves it with decimals
+- [ ] A leave type that does not accrue produces no entries at all
+
+---
+
+### Step 4.4 — Requesting and approving
+
+**Branch:** `feature/POS-4.4-requests`
+**Depends on:** 4.3
+
+**Build**
+- `LeaveRequest` with an explicit state machine: draft, submitted, approved,
+  refused, cancelled, taken
+- Routed to the line manager from the current assignment's reporting line, with
+  HR able to see everything
+- **A delegated approver**, because the most common moment for a request to sit
+  unanswered is when the approver is themselves away
+- A certificate requirement enforced where the leave type demands one
+- Email on submission, decision and cancellation, through the existing relay
+
+**The check that has to hold under concurrency.** Two requests submitted a second
+apart, each leaving the balance sufficient on its own, must not both be approved
+into a negative balance. Take the row lock or take the constraint, but do not rely
+on reading the balance and then writing.
+
+**Things that will go wrong here**
+- **Approving your own leave.** The line manager of the Executive Director is
+  nobody. Decide it in the ADR rather than discovering it when he tries.
+- **A request that spans the year end** draws from two entitlement years, and the
+  second may not have accrued yet.
+- **Cancelling approved leave that has already been taken** is a different act
+  from cancelling leave in the future, and only one of them should return days.
+- **A refusal with no reason** is the thing employees complain about most in every
+  HR system ever built. Require one.
+
+**Acceptance criteria**
+- [ ] A request costs the working days between the dates, holidays excluded
+- [ ] A request exceeding the balance is refused at submission with the figure
+- [ ] Two simultaneous approvals cannot overdraw a balance
+- [ ] Only the line manager, a delegate or HR may approve; the employee cannot
+- [ ] A refusal without a reason cannot be saved
+- [ ] Approval writes ledger entries; cancellation before the start returns them
+- [ ] Every state change is recorded with who and when
+- [ ] `view_security_tests.py` covers every view, permitted and denied
+
+**Verify locally yourself**
+Submit a request as an employee, approve it as their manager, and check the
+balance moved by exactly the working days shown on the request. Then cancel it and
+check it moved back.
+
+---
+
+### Step 4.5 — Balances and the team calendar
+
+**Branch:** `feature/POS-4.5-balances`
+**Depends on:** 4.4
+
+**Build**
+- An employee's own balance, with the entries that produced it
+- A team lead's view of their reports' balances and pending requests
+- HR's view across the Group
+- A team calendar showing who is away when, scoped the same way
+
+**Why the entries are shown and not only the total.** "You have 14.5 days" invites
+an argument. "You have 14.5 days, and here is every day added and taken since
+January" ends one. It is the same reasoning as the access log: the number is less
+useful than the account of how it came about.
+
+**The calendar is where a scoping mistake becomes visible.** A team lead seeing
+another team's leave is a small thing; a team lead seeing that a colleague has
+taken eight separate single days of sick leave is not.
+
+**Acceptance criteria**
+- [ ] An employee sees their own balance and entries, and nobody else's
+- [ ] A team lead sees their reports and not their peers
+- [ ] The calendar shows who is away without showing which leave type
+- [ ] Query count does not grow with the number of people or entries
+- [ ] Somebody split across two entities appears correctly for both managers
+
+---
+
+### Step 4.6 — The edges
+
+**Branch:** `feature/POS-4.6-leave-edges`
+**Depends on:** 4.5
+
+**Build**
+- Half-days, at the start or the end of a request
+- Carry-over at the year end, with an expiry date on the carried days
+- Pro-rata on exit, and the untaken balance at the leaving date
+- Leave that spans a weekend, a holiday, or both
+
+**These are the edges, and edges are where the complaints come from.** Every one
+of them is somebody's actual week off. The half-day in particular is not a nicety:
+it is how a colleague takes a morning for a clinic appointment without spending a
+day, and a system that cannot do it gets worked around with unrecorded absence,
+which is worse than not having the system.
+
+**Carried days must expire, and the expiry must be visible.** Days that quietly
+lapse are the single most resented thing in a leave system. If the policy is that
+carried days lapse at the end of March, the balance should say so next to the
+number, and the alert engine from Stage 3 should warn before it happens — which it
+can, because adding a kind of deadline is a function in `SOURCES`.
+
+**Acceptance criteria**
+- [ ] A half-day costs 0.5 and reads as a half-day everywhere it appears
+- [ ] Carry-over runs once a year, is idempotent, and writes ledger entries
+- [ ] Carried days carry an expiry, shown on the balance, and warned about before
+      they lapse
+- [ ] A leaver's final balance is correct on their last working day
+- [ ] A request spanning a holiday costs the right number of days and says so
+      before submission, not after
+
+---
+
+**→ HR REVIEW MILESTONE.** Phibi books, approves, refuses and cancels leave on
+staging, for somebody other than herself, and reconciles a balance by hand against
+the ledger. Anything she cannot do without asking is a defect. Capture every change
+as a roadmap edit rather than a message.
 
 ---
 
