@@ -44,6 +44,7 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "leave.view_leaverequest",
         "leave.add_leaverequest",
         "leave.view_leavetype",
+        "leave.view_leaveledgerentry",
         # Their own documents, and nobody else's - scope sees to that. Somebody
         # should be able to fetch their own contract without asking HR for it.
         "documents.view_document",
@@ -70,6 +71,7 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "leave.add_leaverequest",
         "leave.change_leaverequest",
         "leave.view_leavetype",
+        "leave.view_leaveledgerentry",
         "core.view_department",
         "core.view_location",
         # Name, role and department for their own team. Deliberately no contact,

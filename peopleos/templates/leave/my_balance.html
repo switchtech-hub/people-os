@@ -1,0 +1,43 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "My balance" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "My balance" %}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4 mb-3">
+    {% if rows %}
+      <dl class="row mb-0">
+        {% for row in rows %}
+          <dt class="col-sm-4 fw-normal text-muted">{{ row.leave_type.name }}</dt>
+          <dd class="col-sm-8"><strong>{{ row.days }}</strong> {% trans "working days" %}</dd>
+        {% endfor %}
+      </dl>
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "No leave types are configured yet." %}</p>
+    {% endif %}
+  </div>
+  <div class="card bg-white p-4">
+    <h2 class="h6 mb-3">{% trans "Every day added and taken" %}</h2>
+    {% if entries %}
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr><th>{% trans "Date" %}</th><th>{% trans "Type" %}</th><th>{% trans "Days" %}</th><th>{% trans "Why" %}</th></tr>
+        </thead>
+        <tbody>
+          {% for entry in entries %}
+            <tr>
+              <td class="text-nowrap">{{ entry.effective_date|date:"j M Y" }}</td>
+              <td>{{ entry.leave_type.name }}</td>
+              <td>{{ entry.days }}</td>
+              <td class="small text-muted">{{ entry.reason|default:entry.get_kind_display }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="text-muted small mt-3 mb-0">
+        {% trans "Nothing here is ever edited. A correction is another line." %}
+      </p>
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "Nothing recorded yet." %}</p>
+    {% endif %}
+  </div>
+{% endblock %}

@@ -6,6 +6,7 @@ decide *this* one is ``approval.may_decide``, read from the approvers recorded
 when it was submitted.
 """
 
+import datetime as dt
 from typing import Any
 
 from django.contrib import messages
@@ -15,11 +16,11 @@ from django.db.models import QuerySet
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.utils.translation import gettext_lazy as _
-from django.views.generic import FormView, ListView, View
+from django.views.generic import FormView, ListView, TemplateView, View
 
 from peopleos.apps.leave import approval, workflow
 from peopleos.apps.leave.forms import LeaveRequestForm, RefuseLeaveForm
-from peopleos.apps.leave.models import LeaveRequest
+from peopleos.apps.leave.models import LeaveLedgerEntry, LeaveRequest
 from peopleos.apps.people.models import Person
 
 
@@ -154,3 +155,80 @@ class CancelLeaveView(LoginRequiredMixin, PermissionRequiredMixin, MyPersonMixin
         else:
             messages.success(request, _("Cancelled."))
         return redirect("leave.MyLeaveListView")
+
+
+class MyBalanceView(LoginRequiredMixin, PermissionRequiredMixin, MyPersonMixin, TemplateView):
+    """Your own balance, and every entry that produced it.
+
+    The entries are shown rather than only the total, on purpose. "You have 14.5
+    days" invites an argument; "you have 14.5 days, and here is every day added
+    and taken since January" ends one. Same reasoning as the access log: the
+    number is less useful than the account of how it came about.
+    """
+
+    template_name = "leave/my_balance.html"
+    permission_required = "leave.view_leaveledgerentry"
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        from peopleos.apps.leave import balances
+
+        context = super().get_context_data(**kwargs)
+        context["rows"] = balances.balance_rows([self.person])
+        context["entries"] = (
+            LeaveLedgerEntry.objects.filter(person=self.person)
+            .select_related("leave_type")
+            .order_by("-effective_date", "-created_date")[:100]
+        )
+        return context
+
+
+class TeamBalancesView(LoginRequiredMixin, PermissionRequiredMixin, TemplateView):
+    """Balances for the people whose leave this person decides.
+
+    Scoped through ``Person.visible_to``: a team lead sees their reports, HR sees
+    the Group. Holding the permission says they may look at balances at all;
+    whose is scope, and both apply.
+    """
+
+    template_name = "leave/team_balances.html"
+    permission_required = "leave.change_leaverequest"
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        from peopleos.apps.leave import balances
+
+        context = super().get_context_data(**kwargs)
+        people = Person.objects.visible_to(self.request.user).order_by("legal_name")
+        context["rows"] = balances.balance_rows(people)
+        person = getattr(self.request.user, "person", None)
+        waiting = LeaveRequest.objects.waiting().select_related("person", "leave_type")
+        context["waiting"] = waiting.filter(approvers=person).exclude(person=person) if person else waiting.none()
+        return context
+
+
+class TeamCalendarView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
+    """Who is away, and when.
+
+    **Deliberately not what kind of leave.** A colleague seeing that somebody was
+    away is ordinary; a colleague seeing that they took eight separate single days
+    of sick leave is not, and a calendar is exactly where that leaks without
+    anybody deciding it should.
+    """
+
+    template_name = "leave/calendar.html"
+    permission_required = "leave.view_leaverequest"
+    context_object_name = "away"
+
+    #: How far ahead the calendar looks.
+    HORIZON_DAYS = 90
+
+    def get_queryset(self) -> QuerySet:
+        from django.utils import timezone
+
+        from peopleos.apps.leave import balances
+
+        today = timezone.localdate()
+        return balances.away_between(
+            Person.objects.visible_to(self.request.user),
+            today,
+            today + dt.timedelta(days=self.HORIZON_DAYS),
+        ).select_related("person")

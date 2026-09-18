@@ -323,3 +323,73 @@ class TestAskingThroughTheForm:
 
         assert response.status_code == 200
         assert "cannot become" in response.content.decode()
+
+
+class TestMyBalanceView:
+    URL = "leave.MyBalanceView"
+
+    def test_an_employee_sees_their_own(self, client):
+        person, _manager, _type = _team()
+        client.force_login(person.user)
+
+        assert client.get(reverse(self.URL)).status_code == 200
+
+    def test_finance_is_refused(self, client):
+        client.force_login(UserFactory(role=roles.FINANCE))
+
+        assert client.get(reverse(self.URL)).status_code == 403
+
+    def test_an_anonymous_visitor_is_sent_to_sign_in(self, client):
+        assert client.get(reverse(self.URL)).status_code == 302
+
+
+class TestTeamBalancesView:
+    URL = "leave.TeamBalancesView"
+
+    def test_a_team_lead_may_see_it(self, client):
+        _person, manager, _type = _team()
+        client.force_login(manager.user)
+
+        assert client.get(reverse(self.URL)).status_code == 200
+
+    def test_an_employee_may_not(self, client):
+        """Balances of people other than yourself are a manager's business."""
+        person, _manager, _type = _team()
+        client.force_login(person.user)
+
+        assert client.get(reverse(self.URL)).status_code == 403
+
+    def test_finance_is_refused(self, client):
+        client.force_login(UserFactory(role=roles.FINANCE))
+
+        assert client.get(reverse(self.URL)).status_code == 403
+
+    def test_an_anonymous_visitor_is_sent_to_sign_in(self, client):
+        assert client.get(reverse(self.URL)).status_code == 302
+
+
+class TestTeamCalendarView:
+    URL = "leave.TeamCalendarView"
+
+    def test_an_employee_may_see_it(self, client):
+        person, _manager, _type = _team()
+        client.force_login(person.user)
+
+        assert client.get(reverse(self.URL)).status_code == 200
+
+    def test_a_team_lead_may_see_it(self, client):
+        _person, manager, _type = _team()
+        client.force_login(manager.user)
+
+        assert client.get(reverse(self.URL)).status_code == 200
+
+    def test_finance_is_refused(self, client):
+        client.force_login(UserFactory(role=roles.FINANCE))
+
+        assert client.get(reverse(self.URL)).status_code == 403
+
+    def test_an_anonymous_visitor_is_sent_to_sign_in(self, client):
+        response = client.get(reverse(self.URL))
+
+        assert response.status_code == 302
+        assert "/accounts/login/" in response["Location"]

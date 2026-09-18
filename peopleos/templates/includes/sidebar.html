@@ -22,6 +22,15 @@
     {% if perms.leave.view_leaverequest and request.user.has_staff_record %}
       <a href="{% url 'leave.MyLeaveListView' %}" class="{% if request.resolver_match.url_name == 'leave.MyLeaveListView' %}active{% endif %}">{% trans "My leave" %}</a>
     {% endif %}
+    {% if perms.leave.view_leaveledgerentry and request.user.has_staff_record %}
+      <a href="{% url 'leave.MyBalanceView' %}" class="{% if request.resolver_match.url_name == 'leave.MyBalanceView' %}active{% endif %}">{% trans "My balance" %}</a>
+    {% endif %}
+    {% if perms.leave.view_leaverequest and request.user.has_staff_record %}
+      <a href="{% url 'leave.TeamCalendarView' %}" class="{% if request.resolver_match.url_name == 'leave.TeamCalendarView' %}active{% endif %}">{% trans "Who is away" %}</a>
+    {% endif %}
+    {% if perms.leave.change_leaverequest and request.user.has_staff_record %}
+      <a href="{% url 'leave.TeamBalancesView' %}" class="{% if request.resolver_match.url_name == 'leave.TeamBalancesView' %}active{% endif %}">{% trans "Team leave" %}</a>
+    {% endif %}
     {% if perms.leave.change_leaverequest and request.user.has_staff_record %}
       <a href="{% url 'leave.LeaveApprovalListView' %}" class="{% if request.resolver_match.url_name == 'leave.LeaveApprovalListView' %}active{% endif %}">{% trans "Leave to decide" %}</a>
     {% endif %}
