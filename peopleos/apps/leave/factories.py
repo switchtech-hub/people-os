@@ -9,7 +9,7 @@ from decimal import Decimal
 import factory
 import factory.django
 
-from peopleos.apps.leave.models import LeaveType
+from peopleos.apps.leave.models import LeaveType, PublicHoliday
 
 
 class LeaveTypeFactory(factory.django.DjangoModelFactory):
@@ -35,3 +35,12 @@ class AnnualLeaveFactory(LeaveTypeFactory):
     name = "Annual leave"
     is_annual_entitlement = True
     entitlement_days = Decimal("20.0")
+
+
+class PublicHolidayFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = PublicHoliday
+
+    date = factory.Sequence(lambda n: __import__("datetime").date(2026, 1, 1))
+    name = factory.Sequence(lambda n: f"Holiday {n}")
+    is_confirmed = True

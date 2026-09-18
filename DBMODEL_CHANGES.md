@@ -284,3 +284,27 @@ names to attnames. Worst kind of failure for a control like this: everything loo
 - **No seed data.** The step says "the types Phibi confirms, and no others", and she has
   confirmed none yet. The table ships empty on purpose.
 - Backwards compatible: yes.
+
+## 2026-09-18 — `PublicHoliday` (Festus Oyebami)
+
+- Adds `leave.PublicHoliday`: date, name, the entities it applies to, whether it has
+  been gazetted, and a note.
+- **Editable data, not a list in the code.** Nigerian public holidays are gazetted at
+  short notice and the Eid dates move with the moon. A calendar compiled into the
+  application is wrong by design; one loaded at deploy is wrong by the second week of
+  Ramadan.
+- `entities` is a many-to-many, empty meaning national. That is the common case and
+  saves whoever enters Independence Day from listing all three companies.
+- **`is_confirmed` is a deviation from the field list in the roadmap step, and
+  deliberate.** A date the Federal Government has gazetted and a date we have estimated
+  are different things. Without the flag the seed migration would have to either omit
+  Eid and Maulud — leaving holes that silently overcount somebody's leave — or state
+  guesses as fact, which is the same mistake as hard-coding the calendar arriving by a
+  longer route. Ten of the twenty-six seeded dates are estimates and say so.
+- `can_be_deleted()` returns `False`. A holiday that was in force when leave was
+  approved is part of why that leave cost what it did; correct it with a note.
+- `UniqueConstraint(date, name)` so the seed is re-runnable and two people cannot enter
+  the same holiday twice.
+- Migrations `leave/0002_publicholiday.py` and `leave/0003_seed_public_holidays.py`
+  (reversible). One new table and one join table; nothing existing touched.
+- Backwards compatible: yes.

@@ -169,3 +169,74 @@ class LeaveType(ProjectBaseModel):
         if self.certificate_required_after_days is None:
             return True
         return Decimal(days) > self.certificate_required_after_days
+
+
+class PublicHolidayQuerySet(models.QuerySet):
+    def in_year(self, year: int) -> "PublicHolidayQuerySet":
+        return self.filter(date__year=year).order_by("date")
+
+    def applying_to(self, entity=None) -> "PublicHolidayQuerySet":
+        """National holidays, plus any declared for this entity.
+
+        A holiday with no entities listed applies everywhere, which is the
+        common case and saves whoever enters Independence Day from listing all
+        three companies. Asking without naming an entity can only answer
+        nationally, and must not quietly pick up somebody else's local holiday.
+        """
+        national = models.Q(entities__isnull=True)
+        if entity is None:
+            return self.filter(national).distinct()
+        return self.filter(national | models.Q(entities=entity)).distinct()
+
+
+class PublicHoliday(ProjectBaseModel):
+    """A day nobody is expected at work.
+
+    Editable data, not a list in the code. Nigerian public holidays are gazetted
+    at short notice - sometimes days ahead - and the Eid dates move with the
+    moon. A calendar compiled into the application is wrong by design, and one
+    loaded at deploy is wrong by the second week of Ramadan.
+
+    ``is_confirmed`` is the part that is not obvious. A date we have estimated
+    and a date the Federal Government has gazetted are different things, and a
+    calendar that cannot tell them apart will quietly treat a guess as a fact -
+    which is the same failure as hard-coding it, arriving by a longer route.
+    """
+
+    date = models.DateField(verbose_name=_("date"))
+    name = models.CharField(max_length=120, verbose_name=_("name"))
+    entities = models.ManyToManyField(
+        "core.Entity",
+        blank=True,
+        related_name="public_holidays",
+        verbose_name=_("applies to"),
+        help_text=_("Leave empty for a national holiday."),
+    )
+    is_confirmed = models.BooleanField(
+        default=True,
+        verbose_name=_("gazetted"),
+        help_text=_(
+            "Untick for a date we expect but that has not been declared. The Eid "
+            "and Maulud dates move with the moon and are announced only days ahead."
+        ),
+    )
+    note = models.CharField(max_length=255, blank=True, verbose_name=_("note"))
+
+    objects = PublicHolidayQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = _("public holiday")
+        verbose_name_plural = _("public holidays")
+        ordering = ["date"]
+        constraints = [
+            models.UniqueConstraint(fields=["date", "name"], name="one_holiday_per_name_per_day"),
+        ]
+        indexes = [models.Index(fields=["date"], name="publicholiday_date_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.name}, {self.date:%d %b %Y}"
+
+    def can_be_deleted(self) -> bool:
+        """A holiday that was in force when leave was approved is part of why
+        that leave cost what it did. Correct it with a note, do not remove it."""
+        return False
