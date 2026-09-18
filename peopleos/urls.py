@@ -9,6 +9,7 @@ urlpatterns = [
     path("health/", HealthCheckView.as_view(), name="core.HealthCheckView"),
     path("accounts/", include("peopleos.apps.accounts.urls")),
     path("people/", include("peopleos.apps.people.urls")),
+    path("documents/", include("peopleos.apps.documents.urls")),
     path("admin/", admin.site.urls),
     path("", include("peopleos.apps.core.urls")),
 ]

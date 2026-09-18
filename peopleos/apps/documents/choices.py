@@ -35,3 +35,18 @@ class RetentionBasis(models.TextChoices):
     AFTER_ISSUE = "AFTER_ISSUE", _("after the document was issued")
     AFTER_EXPIRY = "AFTER_EXPIRY", _("after the document expires")
     INDEFINITE = "INDEFINITE", _("kept indefinitely")
+
+
+class ExpiryKind(models.TextChoices):
+    """What sort of deadline an alert is about.
+
+    Needed because two of them are about the same row. A contract end and a
+    probation end both hang off one ``Employment``, so without this the sixty-day
+    warning for one would occupy the only slot and silence the other - the kind
+    of bug that shows up as "we were never told about his probation", months
+    later, with nothing in the table to explain it.
+    """
+
+    DOCUMENT = "DOCUMENT", _("a document expiring")
+    CONTRACT_END = "CONTRACT_END", _("a fixed-term contract ending")
+    PROBATION_END = "PROBATION_END", _("a probation period ending")

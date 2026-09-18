@@ -41,15 +41,15 @@ class Command(BaseCommand):
         write("")
         write(self.style.MIGRATE_HEADING(f"Expiry alerts for {today:%d %B %Y}"))
         write(f"  thresholds: {', '.join(str(days) for days in alerts.thresholds())} days")
-        write(f"  {run.considered} documents with an expiry date, on the register, not superseded")
+        write(f"  {run.considered} deadlines in scope: documents, contract ends, probation ends")
         write("")
 
-        if run.subjects:
-            for document, threshold in run.subjects:
+        if run.sent:
+            for deadline, threshold in run.sent:
                 verb = "would warn" if options["dry_run"] else "warned"
                 write(
-                    f"  {verb}: {document.document_type.name} for {document.person.display_name}"
-                    f" — expires {document.expires_on:%d %b %Y} ({threshold}-day threshold)"
+                    f"  {verb}: {deadline.label} for {deadline.person.display_name}"
+                    f" — {deadline.expires_on:%d %b %Y} ({threshold}-day threshold)"
                 )
             write("")
 
@@ -62,3 +62,6 @@ class Command(BaseCommand):
             write(self.style.ERROR(f"{run.failed} could not be sent. Nothing was recorded for those; run again."))
         if run.skipped_no_recipient:
             write(self.style.ERROR(f"{run.skipped_no_recipient} had nobody to send to. Is anybody in the HR role?"))
+
+    # A run that finds nothing and a scheduler that is not running look identical
+    # from outside. ADR-0010 raises what to do about that.

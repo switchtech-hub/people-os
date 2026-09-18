@@ -1,0 +1,38 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Coming up" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "Coming up" %}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4">
+    <p class="text-muted small">
+      {% blocktrans trimmed count days=horizon_days %}
+        Everything falling due in the next {{ days }} day.
+      {% plural %}
+        Everything falling due in the next {{ days }} days.
+      {% endblocktrans %}
+      {% trans "The same list the warning emails are sent from." %}
+    </p>
+    {% if deadlines %}
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th>{% trans "Date" %}</th>
+            <th>{% trans "Person" %}</th>
+            <th>{% trans "What" %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for deadline in deadlines %}
+            <tr>
+              <td class="text-nowrap">{{ deadline.expires_on|date:"j M Y" }}</td>
+              <td>{{ deadline.person.display_name }}</td>
+              <td>{{ deadline.label }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "Nothing due." %}</p>
+    {% endif %}
+  </div>
+{% endblock %}

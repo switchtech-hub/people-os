@@ -19,6 +19,9 @@
     {% if perms.people.view_assignment %}
       <a href="{% url 'people.OrgChartView' %}" class="{% if request.resolver_match.url_name == 'people.OrgChartView' %}active{% endif %}">{% trans "Org chart" %}</a>
     {% endif %}
+    {% if perms.documents.view_document %}
+      <a href="{% url 'documents.UpcomingExpiryView' %}" class="{% if request.resolver_match.url_name == 'documents.UpcomingExpiryView' %}active{% endif %}">{% trans "Coming up" %}</a>
+    {% endif %}
     {% if perms.people.view_dataquality %}
       <a href="{% url 'people.DataQualityView' %}" class="{% if request.resolver_match.url_name == 'people.DataQualityView' %}active{% endif %}">{% trans "Reporting structure" %}</a>
     {% endif %}

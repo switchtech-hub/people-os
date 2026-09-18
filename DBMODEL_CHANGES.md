@@ -230,3 +230,17 @@ names to attnames. Worst kind of failure for a control like this: everything loo
 - Migration `documents/0002_expiryalert.py` — one new table, nothing existing touched.
 - Settings: `DOCUMENT_EXPIRY_ALERT_DAYS`, default `[60, 30, 7]`.
 - Backwards compatible: yes.
+
+## 2026-09-18 — `ExpiryAlert.kind` (Festus Oyebami)
+
+- Adds `kind` to `documents.ExpiryAlert` (`DOCUMENT`, `CONTRACT_END`, `PROBATION_END`)
+  and replaces the uniqueness rule with
+  `UniqueConstraint(content_type, object_id, kind, threshold_days)`.
+- **This is a correctness fix, not a tidy-up.** A contract end and a probation end both
+  hang off the same `Employment` row. Without `kind`, the sixty-day warning for one
+  would occupy the only slot and silence the other — surfacing months later as "nobody
+  told us about his probation", with nothing in the table to explain it.
+- Existing rows default to `DOCUMENT`, which is what they all are.
+- Migration `documents/0003_remove_expiryalert_one_alert_per_threshold_per_thing_and_more.py`
+  — adds a column, swaps a constraint. No data is rewritten.
+- Backwards compatible: yes.

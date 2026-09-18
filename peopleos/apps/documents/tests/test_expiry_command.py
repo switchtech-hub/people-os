@@ -94,7 +94,7 @@ def test_with_nothing_due_it_still_says_what_it_looked_at():
 
     output = _run("--today", "2026-01-01")
 
-    assert "1 documents with an expiry date" in output
+    assert "1 deadlines in scope" in output
     assert "0 sent" in output
 
 
@@ -123,5 +123,5 @@ def test_without_a_date_it_uses_today_in_lagos():
     """
     output = _run()
 
-    assert "0 documents with an expiry date" in output
+    assert "0 deadlines in scope" in output
     assert mail.outbox == []

@@ -21,7 +21,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from peopleos.apps.documents.choices import RetentionBasis
+from peopleos.apps.documents.choices import ExpiryKind, RetentionBasis
 from peopleos.apps.documents.storage import upload_to
 from peopleos.apps.people.choices import ContractType
 from peopleos.lib.models import ProjectBaseModel
@@ -213,10 +213,11 @@ def checksum_of(upload) -> str:
 
 
 class ExpiryAlertQuerySet(models.QuerySet):
-    def about(self, obj) -> "ExpiryAlertQuerySet":
+    def about(self, obj, kind: str | None = None) -> "ExpiryAlertQuerySet":
         from django.contrib.contenttypes.models import ContentType
 
-        return self.filter(content_type=ContentType.objects.get_for_model(obj), object_id=obj.pk)
+        found = self.filter(content_type=ContentType.objects.get_for_model(obj), object_id=obj.pk)
+        return found.filter(kind=kind) if kind else found
 
 
 class ExpiryAlert(ProjectBaseModel):
@@ -247,9 +248,15 @@ class ExpiryAlert(ProjectBaseModel):
     object_id = models.UUIDField(verbose_name=_("record"))
     subject = GenericForeignKey("content_type", "object_id")
 
+    kind = models.CharField(
+        max_length=20,
+        choices=ExpiryKind.choices,
+        default=ExpiryKind.DOCUMENT,
+        verbose_name=_("kind of deadline"),
+    )
     threshold_days = models.PositiveSmallIntegerField(
         verbose_name=_("days before expiry"),
-        help_text=_("Which warning this is. One row per threshold, per thing."),
+        help_text=_("Which warning this is. One row per threshold, per kind, per thing."),
     )
     expires_on = models.DateField(
         verbose_name=_("expires on"),
@@ -278,8 +285,8 @@ class ExpiryAlert(ProjectBaseModel):
             # database will not hold a second warning at the same threshold
             # about the same thing.
             models.UniqueConstraint(
-                fields=["content_type", "object_id", "threshold_days"],
-                name="one_alert_per_threshold_per_thing",
+                fields=["content_type", "object_id", "kind", "threshold_days"],
+                name="one_alert_per_threshold_per_kind_per_thing",
             ),
         ]
         indexes = [
@@ -288,7 +295,7 @@ class ExpiryAlert(ProjectBaseModel):
 
     def __str__(self) -> str:
         """No filename and no person's name: this reaches logs and the admin."""
-        return f"{self.threshold_days}-day warning, expiry {self.expires_on}"
+        return f"{self.get_kind_display()}: {self.threshold_days}-day warning, {self.expires_on}"
 
     def can_be_deleted(self) -> bool:
         """Deleting one would make the same warning send again, and would erase

@@ -99,6 +99,10 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "people.view_nextofkin",
         "people.add_nextofkin",
         "people.change_nextofkin",
+        # The vault. HR files documents and is warned when they expire; who else
+        # may see one is Step 3.4's question, not settled here.
+        "documents.view_documenttype",
+        "documents.view_document",
         "people.view_employment",
         "people.add_employment",
         "people.change_employment",
@@ -145,6 +149,9 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
     ),
     EXECUTIVE_DIRECTOR: (
         "accounts.access_application",
+        # Sees what is coming up across the Group. Reading a document itself is
+        # Step 3.4's question.
+        "documents.view_document",
         "accounts.view_accesslog",
         "core.view_entity",
         "core.view_department",

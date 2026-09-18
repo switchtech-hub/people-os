@@ -381,7 +381,7 @@ class TestTheRecordItself:
 
         text = str(ExpiryAlert.objects.get(emailed=True))
 
-        assert text == "60-day warning, expiry 2026-12-31"
+        assert text == "a document expiring: 60-day warning, 2026-12-31"
         assert document.person.display_name not in text
 
     def test_it_cannot_be_deleted(self):
