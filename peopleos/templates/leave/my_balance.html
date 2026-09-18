@@ -8,7 +8,14 @@
       <dl class="row mb-0">
         {% for row in rows %}
           <dt class="col-sm-4 fw-normal text-muted">{{ row.leave_type.name }}</dt>
-          <dd class="col-sm-8"><strong>{{ row.days }}</strong> {% trans "working days" %}</dd>
+          <dd class="col-sm-8">
+            <strong>{{ row.days }}</strong> {% trans "working days" %}
+            {% with lapse=lapsing|default_if_none:None %}
+              {% if lapse %}{% for type_id, date in lapse.items %}{% if type_id == row.leave_type.id %}
+                <br><span class="text-muted small">{% blocktrans trimmed with when=date|date:"j F Y" %}Carried days lapse on {{ when }}.{% endblocktrans %}</span>
+              {% endif %}{% endfor %}{% endif %}
+            {% endwith %}
+          </dd>
         {% endfor %}
       </dl>
     {% else %}

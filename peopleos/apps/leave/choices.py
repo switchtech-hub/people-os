@@ -66,6 +66,8 @@ class LedgerEntryKind(models.TextChoices):
     ACCRUAL = "ACCRUAL", _("accrued")
     TAKEN = "TAKEN", _("taken")
     RETURNED = "RETURNED", _("returned")
+    CARRY_OVER = "CARRY_OVER", _("carried over")
+    LAPSED = "LAPSED", _("lapsed")
     CORRECTION = "CORRECTION", _("correction")
 
 
@@ -103,3 +105,15 @@ ALLOWED_TRANSITIONS: dict[str, tuple[str, ...]] = {
     LeaveRequestStatus.REFUSED: (),
     LeaveRequestStatus.CANCELLED: (),
 }
+
+
+class HalfDay(models.TextChoices):
+    """Which half of a day somebody is away for.
+
+    Not a nicety. It is how a colleague takes a morning for a clinic appointment
+    without spending a whole day, and a system that cannot do it gets worked
+    around with unrecorded absence - which is worse than not having the system.
+    """
+
+    MORNING = "MORNING", _("the morning")
+    AFTERNOON = "AFTERNOON", _("the afternoon")

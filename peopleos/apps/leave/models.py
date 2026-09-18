@@ -22,6 +22,7 @@ from peopleos.apps.leave.choices import (
     DAYS_MAX_DIGITS,
     STATUTORY_ANNUAL_LEAVE_DAYS,
     AccrualMethod,
+    HalfDay,
     LeaveRequestStatus,
     LedgerEntryKind,
     ProrationRounding,
@@ -343,6 +344,16 @@ class LeaveLedgerEntry(ProjectBaseModel):
         ),
     )
     reason = models.CharField(max_length=255, blank=True, verbose_name=_("reason"))
+    expires_on = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name=_("these days lapse on"),
+        help_text=_(
+            "Carried days only. Days that quietly lapse are the single most resented "
+            "thing in a leave system, so the date is on the entry and shown beside the "
+            "balance rather than known only to whoever wrote the policy."
+        ),
+    )
 
     immutable_fields = ("person", "leave_type", "days", "effective_date", "kind", "period")
 
@@ -461,6 +472,19 @@ class LeaveRequest(ProjectBaseModel):
         choices=LeaveRequestStatus.choices,
         default=LeaveRequestStatus.DRAFT,
         verbose_name=_("status"),
+    )
+    half_day_start = models.CharField(
+        max_length=10,
+        choices=HalfDay.choices,
+        blank=True,
+        verbose_name=_("first day is a half day"),
+        help_text=_("Leave empty for a whole day."),
+    )
+    half_day_end = models.CharField(
+        max_length=10,
+        choices=HalfDay.choices,
+        blank=True,
+        verbose_name=_("last day is a half day"),
     )
     note = models.CharField(max_length=255, blank=True, verbose_name=_("note"))
     certificate = models.FileField(

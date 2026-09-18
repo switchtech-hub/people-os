@@ -18,26 +18,53 @@ from django.utils.translation import gettext as _
 from peopleos.apps.leave import approval
 from peopleos.apps.leave import calendar as cal
 from peopleos.apps.leave import ledger
-from peopleos.apps.leave.choices import LeaveRequestStatus, LedgerEntryKind
+from peopleos.apps.leave.choices import HALF, LeaveRequestStatus, LedgerEntryKind
 from peopleos.apps.leave.models import LeaveRequest
 from peopleos.lib.log import getLogger
 
 logger = getLogger(__name__)
 
 
-def cost_of(person, leave_type, start: dt.date, end: dt.date) -> Decimal:
+def cost_of(
+    person,
+    leave_type,
+    start: dt.date,
+    end: dt.date,
+    half_start: str = "",
+    half_end: str = "",
+) -> Decimal:
     """What a request would spend, in working days.
 
     Counted against the entity the person's work is for, so a holiday declared
     for one company does not shorten leave at another.
+
+    A half day at either end takes half off, and only if that day is a working
+    day to begin with - asking for "the afternoon of Saturday" costs nothing and
+    must not cost minus a half.
     """
     assignment = person.assignments.current().select_related("entity").first()
     entity = getattr(assignment, "entity", None)
-    return Decimal(cal.working_days_between(start, end, entity=entity))
+    days = Decimal(cal.working_days_between(start, end, entity=entity))
+
+    if half_start and cal.is_working_day(start, entity):
+        days -= HALF
+    if half_end and end != start and cal.is_working_day(end, entity):
+        days -= HALF
+    return max(days, Decimal("0.0"))
 
 
 @transaction.atomic
-def submit(*, person, leave_type, start: dt.date, end: dt.date, note: str = "", certificate=None) -> LeaveRequest:
+def submit(
+    *,
+    person,
+    leave_type,
+    start: dt.date,
+    end: dt.date,
+    note: str = "",
+    certificate=None,
+    half_day_start: str = "",
+    half_day_end: str = "",
+) -> LeaveRequest:
     """Ask for time off.
 
     Everything that can be refused is refused here rather than at approval, so
@@ -46,7 +73,13 @@ def submit(*, person, leave_type, start: dt.date, end: dt.date, note: str = "", 
     if end < start:
         raise ValidationError(_("The last day cannot be before the first."), code="backwards")
 
-    days = cost_of(person, leave_type, start, end)
+    if (half_day_start or half_day_end) and not leave_type.allows_half_days:
+        raise ValidationError(
+            _("%(type)s cannot be taken in half days.") % {"type": leave_type.name},
+            code="half_days_not_allowed",
+        )
+
+    days = cost_of(person, leave_type, start, end, half_day_start, half_day_end)
     if days <= 0:
         raise ValidationError(
             _("Those dates are all weekends or public holidays, so there is nothing to book."),
@@ -81,6 +114,8 @@ def submit(*, person, leave_type, start: dt.date, end: dt.date, note: str = "", 
         days=days,
         note=note,
         certificate=certificate or "",
+        half_day_start=half_day_start,
+        half_day_end=half_day_end,
         status=LeaveRequestStatus.SUBMITTED,
         submitted_at=timezone.now(),
     )

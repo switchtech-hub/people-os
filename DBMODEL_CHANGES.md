@@ -354,3 +354,24 @@ names to attnames. Worst kind of failure for a control like this: everything loo
 - Migration `leave/0005_alter_leaveledgerentry_kind_approvaldelegation_and_more.py` — two
   new tables, one join table, and a no-op choices change. Nothing existing is rewritten.
 - Backwards compatible: yes.
+
+## 2026-09-18 — half-days and carried-day expiry (Festus Oyebami)
+
+- Adds `half_day_start` and `half_day_end` to `leave.LeaveRequest`. A half day is not a
+  nicety: it is how a colleague takes a morning for a clinic appointment without spending
+  a whole day, and a system that cannot do it gets worked around with unrecorded absence
+  — which is worse than not having the system.
+- Adds `expires_on` to `leave.LeaveLedgerEntry`, for carried days only. **Days that
+  quietly lapse are the single most resented thing in a leave system**, so the date is on
+  the entry and shown beside the balance rather than known only to whoever wrote the
+  policy.
+- Adds `CARRY_OVER` and `LAPSED` to `LedgerEntryKind`.
+- Carry-over writes **two** entries: the year is closed out on 31 December and reopened
+  on 1 January with whatever is carried. The ledger then reads as a year-end roll rather
+  than as a number that mysteriously changed overnight, and a policy of carrying nothing
+  still leaves a closing entry saying how much went — a balance that silently reached
+  zero over new year is the version people find out about in February.
+- Both entries are idempotent through the existing period constraint, on different dates.
+- Migration `leave/0006_leaveledgerentry_expires_on_and_more.py` — three nullable columns
+  and a no-op choices change. Nothing existing is rewritten.
+- Backwards compatible: yes.

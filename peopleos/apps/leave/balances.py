@@ -11,7 +11,7 @@ from decimal import Decimal
 from django.db.models import Sum
 from django.utils import timezone
 
-from peopleos.apps.leave.choices import LeaveRequestStatus
+from peopleos.apps.leave.choices import LeaveRequestStatus, LedgerEntryKind
 from peopleos.apps.leave.models import LeaveLedgerEntry, LeaveRequest, LeaveType
 
 
@@ -76,3 +76,22 @@ def away_between(people, start: dt.date, end: dt.date):
         .select_related("person")
         .order_by("start_date", "person__legal_name")
     )
+
+
+def carried_expiry_for(person, on: dt.date | None = None) -> dict:
+    """``{leave_type_id: date}`` for carried days that have not lapsed yet.
+
+    Shown beside the balance rather than known only to whoever wrote the policy.
+    Days that quietly lapse are the single most resented thing in a leave system,
+    and the number on its own does not say that five of it goes in March.
+    """
+    on = on or timezone.localdate()
+    found: dict = {}
+    for entry in LeaveLedgerEntry.objects.filter(
+        person=person,
+        kind=LedgerEntryKind.CARRY_OVER,
+        days__gt=Decimal("0.0"),
+        expires_on__gte=on,
+    ).order_by("expires_on"):
+        found.setdefault(entry.leave_type_id, entry.expires_on)
+    return found

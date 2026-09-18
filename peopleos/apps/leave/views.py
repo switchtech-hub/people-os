@@ -68,6 +68,8 @@ class LeaveRequestCreateView(LoginRequiredMixin, PermissionRequiredMixin, MyPers
                 end=form.cleaned_data["end_date"],
                 note=form.cleaned_data.get("note", ""),
                 certificate=form.cleaned_data.get("certificate"),
+                half_day_start=form.cleaned_data.get("half_day_start", ""),
+                half_day_end=form.cleaned_data.get("half_day_end", ""),
             )
         except ValidationError as error:
             form.add_error(None, error)
@@ -174,6 +176,7 @@ class MyBalanceView(LoginRequiredMixin, PermissionRequiredMixin, MyPersonMixin, 
 
         context = super().get_context_data(**kwargs)
         context["rows"] = balances.balance_rows([self.person])
+        context["lapsing"] = balances.carried_expiry_for(self.person)
         context["entries"] = (
             LeaveLedgerEntry.objects.filter(person=self.person)
             .select_related("leave_type")

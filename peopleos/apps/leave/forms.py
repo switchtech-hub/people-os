@@ -9,7 +9,15 @@ from peopleos.apps.leave.models import LeaveRequest, LeaveType
 class LeaveRequestForm(forms.ModelForm):
     class Meta:
         model = LeaveRequest
-        fields = ["leave_type", "start_date", "end_date", "note", "certificate"]
+        fields = [
+            "leave_type",
+            "start_date",
+            "half_day_start",
+            "end_date",
+            "half_day_end",
+            "note",
+            "certificate",
+        ]
         widgets = {
             "start_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
             "end_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
@@ -29,6 +37,17 @@ class LeaveRequestForm(forms.ModelForm):
         start, end = cleaned.get("start_date"), cleaned.get("end_date")
         if start and end and end < start:
             self.add_error("end_date", _("The last day cannot be before the first."))
+
+        leave_type = cleaned.get("leave_type")
+        halves = (cleaned.get("half_day_start"), cleaned.get("half_day_end"))
+        if leave_type and any(halves) and not leave_type.allows_half_days:
+            self.add_error("half_day_start", _("This type cannot be taken in half days."))
+
+        if start and end and start == end and all(halves):
+            self.add_error(
+                "half_day_end",
+                _("For a single day, say which half it is in the first box and leave this empty."),
+            )
         return cleaned
 
 

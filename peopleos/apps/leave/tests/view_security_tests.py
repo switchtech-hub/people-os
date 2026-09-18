@@ -393,3 +393,69 @@ class TestTeamCalendarView:
 
         assert response.status_code == 302
         assert "/accounts/login/" in response["Location"]
+
+
+class TestHalfDaysThroughTheForm:
+    def test_a_type_that_forbids_them_says_so_on_the_field(self, client):
+        person, _manager, _type = _team()
+        strict = LeaveTypeFactory(name="Study leave", allows_half_days=False)
+        LeaveLedgerEntry.objects.create(
+            person=person,
+            leave_type=strict,
+            days=Decimal("10.0"),
+            kind=LedgerEntryKind.OPENING,
+            effective_date=JANUARY,
+        )
+        client.force_login(person.user)
+
+        response = client.post(
+            reverse("leave.LeaveRequestCreateView"),
+            {
+                "leave_type": strict.pk,
+                "start_date": "2026-06-17",
+                "end_date": "2026-06-17",
+                "half_day_start": "MORNING",
+                "note": "",
+            },
+        )
+
+        assert response.status_code == 200
+        assert "cannot be taken in half days" in response.content.decode()
+
+    def test_a_single_day_marked_as_two_halves_is_refused(self, client):
+        """Half a morning and half an afternoon of the same day is a whole day,
+        and accepting it would cost nothing - which is not what anybody meant."""
+        person, _manager, leave_type = _team()
+        client.force_login(person.user)
+
+        response = client.post(
+            reverse("leave.LeaveRequestCreateView"),
+            {
+                "leave_type": leave_type.pk,
+                "start_date": "2026-06-17",
+                "end_date": "2026-06-17",
+                "half_day_start": "MORNING",
+                "half_day_end": "AFTERNOON",
+                "note": "",
+            },
+        )
+
+        assert response.status_code == 200
+        assert "leave this empty" in response.content.decode()
+
+    def test_a_morning_off_goes_through_and_costs_half(self, client):
+        person, _manager, leave_type = _team()
+        client.force_login(person.user)
+
+        client.post(
+            reverse("leave.LeaveRequestCreateView"),
+            {
+                "leave_type": leave_type.pk,
+                "start_date": "2026-06-17",
+                "end_date": "2026-06-17",
+                "half_day_start": "MORNING",
+                "note": "",
+            },
+        )
+
+        assert LeaveRequest.objects.get(person=person).days == Decimal("0.5")

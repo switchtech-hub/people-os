@@ -228,3 +228,132 @@ def correct(*, person, leave_type: LeaveType, days: Decimal, reason: str, on: dt
         effective_date=on or timezone.localdate(),
         reason=reason,
     )
+
+
+def carried_days_expiring(*, on: dt.date, within_days: int = 30) -> list:
+    """Carried days about to lapse, for warning about before they do.
+
+    Days that quietly lapse are the single most resented thing in a leave
+    system. This is what lets the Stage 3 alert engine say so in advance -
+    adding a kind of deadline there is a function in SOURCES, which is exactly
+    what that step was built for.
+    """
+    horizon = on + dt.timedelta(days=within_days)
+    return list(
+        LeaveLedgerEntry.objects.filter(
+            kind=LedgerEntryKind.CARRY_OVER,
+            expires_on__isnull=False,
+            expires_on__gte=on,
+            expires_on__lte=horizon,
+        ).select_related("person", "leave_type")
+    )
+
+
+@transaction.atomic
+def carry_over(*, year: int, expires_on: dt.date, limit: Decimal | None = None) -> AccrualRun:
+    """Roll a year's unused days into the next one, once.
+
+    Two entries, not one. The balance is closed out on 31 December and reopened
+    on 1 January with whatever is carried, so the ledger reads as a year-end roll
+    rather than as a number that mysteriously changed overnight. Anything above
+    the limit simply is not reopened - it lapsed, and the closing entry says by
+    how much.
+
+    Both entries are idempotent through the same period constraint as accrual,
+    on different dates, so running this twice writes nothing the second time.
+
+    How many days may be carried and when they lapse are policy and are passed
+    in. Five days lapsing in March and unlimited days never lapsing are both real
+    answers, and the difference is somebody's holiday.
+    """
+    from peopleos.apps.people.models import Person
+
+    run = AccrualRun()
+    last_day = dt.date(year, 12, 31)
+    first_of_next = dt.date(year + 1, 1, 1)
+
+    for leave_type in LeaveType.objects.active().filter(accrues=True):
+        for person in Person.objects.filter(leave_ledger__leave_type=leave_type).distinct():
+            run.considered += 1
+            left = balance_for(person, leave_type, on=last_day)
+            if left <= 0:
+                continue
+            carried = min(left, limit) if limit is not None else left
+
+            try:
+                with transaction.atomic():
+                    LeaveLedgerEntry.objects.create(
+                        person=person,
+                        leave_type=leave_type,
+                        days=-left,
+                        kind=LedgerEntryKind.CARRY_OVER,
+                        effective_date=last_day,
+                        period=last_day,
+                        reason=f"Closing {year}: {left} days unused",
+                    )
+                    if carried > 0:
+                        LeaveLedgerEntry.objects.create(
+                            person=person,
+                            leave_type=leave_type,
+                            days=carried,
+                            kind=LedgerEntryKind.CARRY_OVER,
+                            effective_date=first_of_next,
+                            period=first_of_next,
+                            expires_on=expires_on,
+                            reason=f"Carried into {year + 1}, lapses {expires_on:%d %b %Y}",
+                        )
+            except IntegrityError:
+                run.already_posted += 1
+                continue
+
+            run.posted += 1
+            run.days_posted += carried
+            run.postings.append((person, leave_type, first_of_next, carried))
+    return run
+
+
+@transaction.atomic
+def lapse_expired(*, on: dt.date) -> AccrualRun:
+    """Take away carried days whose expiry has passed and which were not used.
+
+    Only what is actually still there. Somebody who carried five days and has
+    since spent three loses two, not five - the carried days were used, and
+    charging them again would be taking days twice.
+    """
+    run = AccrualRun()
+    carried = LeaveLedgerEntry.objects.filter(
+        kind=LedgerEntryKind.CARRY_OVER,
+        days__gt=Decimal("0.0"),
+        expires_on__isnull=False,
+        expires_on__lt=on,
+    ).select_related("person", "leave_type")
+
+    for entry in carried:
+        run.considered += 1
+        period = entry.expires_on
+        if LeaveLedgerEntry.objects.filter(
+            person=entry.person,
+            leave_type=entry.leave_type,
+            kind=LedgerEntryKind.LAPSED,
+            period=period,
+        ).exists():
+            run.already_posted += 1
+            continue
+
+        left = balance_for(entry.person, entry.leave_type, on=entry.expires_on)
+        lapsing = min(entry.days, max(left, Decimal("0.0")))
+        if lapsing <= 0:
+            continue
+
+        LeaveLedgerEntry.objects.create(
+            person=entry.person,
+            leave_type=entry.leave_type,
+            days=-lapsing,
+            kind=LedgerEntryKind.LAPSED,
+            effective_date=entry.expires_on,
+            period=period,
+            reason=f"Carried days lapsed on {entry.expires_on:%d %b %Y}",
+        )
+        run.posted += 1
+        run.days_posted -= lapsing
+    return run
