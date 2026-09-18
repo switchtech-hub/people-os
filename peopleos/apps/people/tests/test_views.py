@@ -284,3 +284,49 @@ class TestRecordingAJoinersDetails:
         body = client.get(reverse("people.PersonDetailView", kwargs={"pk": person.pk})).content.decode()
 
         assert "Demo Bank" in body
+
+
+class TestMyRecordIsOnlyOfferedToPeopleWhoHaveOne:
+    """Having a login and having a staff record are different things.
+
+    A superuser has every permission in the system and no record at all, so
+    permission alone is the wrong question to ask before showing the link.
+    """
+
+    def test_the_link_is_hidden_when_there_is_no_record_behind_it(self, client):
+        user = UserFactory(role=roles.HR)  # HR, so the permission is there
+        client.force_login(user)
+
+        body = client.get(reverse("core.HomeView")).content.decode()
+
+        assert f'href="{reverse("people.MyRecordView")}"' not in body
+        assert user.has_staff_record is False
+
+    def test_the_link_appears_once_a_record_points_at_them(self, client):
+        user = UserFactory(role=roles.HR)
+        PersonFactory(user=user)
+        client.force_login(user)
+
+        body = client.get(reverse("core.HomeView")).content.decode()
+
+        assert f'href="{reverse("people.MyRecordView")}"' in body
+        assert user.has_staff_record is True
+
+    def test_an_administrator_holds_every_permission_and_still_has_no_record(self, client):
+        """The case that produced the dead link: admin@demo.test in the demo data."""
+        from peopleos.apps.accounts.factories import SuperUserFactory
+
+        admin = SuperUserFactory()
+        client.force_login(admin)
+
+        body = client.get(reverse("core.HomeView")).content.decode()
+
+        assert admin.has_perm("people.view_person") is True
+        assert f'href="{reverse("people.MyRecordView")}"' not in body
+
+    def test_typing_the_address_anyway_still_says_what_is_wrong(self, client):
+        """Hiding a link is not access control, and this is not a security
+        boundary - it is a courtesy. The view still has to answer."""
+        client.force_login(UserFactory(role=roles.HR))
+
+        assert client.get(reverse("people.MyRecordView")).status_code == 404

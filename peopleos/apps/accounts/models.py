@@ -108,6 +108,20 @@ class User(AbstractBaseUser, PermissionsMixin):
 
         return next((g.name for g in self.groups.all() if g.name in ALL_ROLES), None)
 
+    @property
+    def has_staff_record(self) -> bool:
+        """Whether anybody on the register is this account.
+
+        Having a login and having a staff record are different things. An
+        administrator has one and not the other, and so does anybody whose
+        record has not been created yet. Offering them "My record" is offering
+        them a link to a 404.
+
+        ``hasattr`` is the idiom for a reverse one-to-one that may be absent:
+        the descriptor raises rather than returning None.
+        """
+        return hasattr(self, "person")
+
     def assign_role(self, role: str) -> None:
         """Give this user exactly this role, removing any other."""
         from django.contrib.auth.models import Group
