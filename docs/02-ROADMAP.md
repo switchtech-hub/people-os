@@ -19,8 +19,8 @@ Each step has the same shape:
 
 ### A note on specification depth
 
-Stages 0 to 4 are written in full: every step has a branch, a build list and
-acceptance criteria. Stages 5 to 11 are written at stage level only.
+Stages 0 to 5 are written in full: every step has a branch, a build list and
+acceptance criteria. Stages 6 to 11 are written at stage level only.
 
 That is deliberate, not laziness. Specifying step-by-step work six months ahead of
 doing it produces detail that is wrong by the time you arrive. **Each stage is written
@@ -1048,21 +1048,229 @@ as a roadmap edit rather than a message.
 
 # Stage 5 — Lifecycle: onboarding, probation, offboarding
 
-**Estimate:** 10 days. **HR review: YES.**
+**Goal:** a joiner arrives, is set up, is confirmed or not, and one day leaves —
+with a record of each step and nobody having to remember what comes next.
 
-- **5.1** Task templates and checklist instances, assignable across HR, IT and the
-  line manager — HR flagged this as an open question; the answer is yes, with each
-  assignee seeing only their own tasks
-- **5.2** Onboarding: offer acceptance, document collection, account creation,
-  equipment issue, induction
-- **5.3** Probation: standards recorded at start, scheduled check-ins, a decision
-  recorded before the end date. The court has held that unilateral extension of
-  probation is unlawful, so the end date is not a soft target
-- **5.4** Offboarding: notice, exit interview, asset return, **access revocation**,
-  final settlement, certificate of service
-- **5.5** Asset issue and return against the gadget policy
+**Estimate:** 10 days. **HR review: YES.** **Demo to Funso:** yes.
 
-**→ HR REVIEW MILESTONE.**
+Everything so far records what is true. This stage records what is *supposed to
+happen*, which is a different kind of problem: a checklist that nobody finishes
+is worse than no checklist, because it looks like assurance.
+
+Two of the three ends of this stage carry real exposure. Probation is the one
+the National Industrial Court has ruled on, and offboarding is where access to
+personal data outlives employment.
+
+### Before you start — what only Phibi can answer
+
+| Question | Blocks |
+|---|---|
+| Probation length per contract type, and whether it differs for interns and corps members | 5.3 |
+| What actually happens today on a joiner's first week — who does what, in what order | 5.2 |
+| What happens today on exit: asset return, account deactivation, final settlement, certificate of service | 5.4 |
+| Whether there is a written handbook procedure for any of it, and where it lives | 5.1 |
+| The gadget policy, if one is written down | 5.5 |
+
+**Do not invent a probation length.** Three months and six months are both
+ordinary in Nigeria, and a probation that runs a month longer than policy is not
+a tidy-up: it is a month of somebody's employment held open without authority.
+
+### The decision this stage turns on
+
+**Unilateral extension of probation has been held unlawful.** The end date is
+therefore not a soft target, and this stage should treat a probation that reaches
+its end without a recorded decision as a failure of the system rather than a
+gentle reminder. Whether the Group's position is that silence confirms or that
+silence extends is a question for Folahan with legal advice, not a default to be
+chosen here — and 5.3 below is built so that either answer is a change to one
+rule.
+
+### What already exists and should not be rebuilt
+
+- `Employment.probation_end_date` is recorded, and Step 3.3 already warns at
+  60, 30 and 7 days. 5.3 adds the decision, not the reminder.
+- `Invitation` (Step 2.7) already creates an account and emails a set-password
+  link. 5.2 puts that step in a checklist; it does not write it again.
+- The document vault (Stage 3) already holds contracts and certificates. 5.2
+  collects documents by asking for them, not by storing them somewhere new.
+- The alert engine takes a new kind of deadline as a function in `SOURCES`. Every
+  reminder this stage needs goes there.
+
+---
+
+### Step 5.1 — Task templates and checklists
+
+**Branch:** `feature/POS-5.1-checklists`
+**Depends on:** 2.7
+
+**Build**
+- `TaskTemplate`: a named list of steps for a kind of event — joining, leaving,
+  changing role
+- `TaskTemplateItem`: one step, with who it falls to (HR, IT, the line manager,
+  the employee), how many days after the event it is due, and whether it blocks
+  the event being called complete
+- `Checklist` and `ChecklistItem`: an instance of a template against one person,
+  created when the event happens
+- Each assignee sees their own items and nobody else's
+
+**Why templates rather than a fixed list.** What happens when somebody joins is
+a fact about the Group that changes, and HR flagged the assignable checklist as
+an open question. Making it configuration means the answer can change without a
+release, the same as `LeaveType` and `DocumentType`.
+
+**Things that will go wrong here**
+- **A checklist nobody finishes is worse than none**, because it reads as
+  assurance. Something has to surface the ones that have stalled, and the
+  obvious place is the alert engine rather than a dashboard nobody opens.
+- **An item assigned to a role rather than a person** has no owner the day
+  nobody holds that role. Resolve to a person when the checklist is created, and
+  record who it resolved to.
+- **Changing a template must not change checklists already in flight.** Somebody
+  half way through joining should not acquire three new steps because HR edited
+  the template this morning. Copy the items in at creation.
+
+**Acceptance criteria**
+- [ ] Adding or reordering a step requires no code change and no migration
+- [ ] A checklist created from a template is unaffected by later edits to it
+- [ ] Each assignee sees only their own items
+- [ ] An item with no assignable person is visible to HR rather than to nobody
+- [ ] A checklist reports what is outstanding, what is overdue, and what blocks
+      completion
+- [ ] `view_security_tests.py` covers every view, permitted and denied
+
+---
+
+### Step 5.2 — Onboarding
+
+**Branch:** `feature/POS-5.2-onboarding`
+**Depends on:** 5.1
+
+**Build**
+- Starting an employment offers to create the joining checklist
+- Document collection as checklist items that point at the vault, so "signed
+  contract received" is answered by a document existing rather than by a tick
+- Account creation as a checklist item that uses the Step 2.7 invitation
+- An HR view of everybody currently onboarding, and where each one has got to
+
+**Why a tick is not enough for a document.** "Signed contract received" ticked by
+somebody who meant to file it later is exactly the gap that matters in a dispute.
+Where a step is satisfied by a document, the item should read the vault.
+
+**Acceptance criteria**
+- [ ] Starting an employment creates the checklist from the current template
+- [ ] An item tied to a document type completes only when such a document exists
+- [ ] Issuing a login from a checklist item uses the existing invitation flow
+- [ ] The onboarding view shows every joiner and the step each is stuck on
+- [ ] Nothing is deleted when onboarding finishes; the record stays
+
+---
+
+### Step 5.3 — Probation
+
+**Branch:** `feature/POS-5.3-probation`
+**Depends on:** 5.1
+
+**Build**
+- Standards recorded at the start: what this person is being assessed against
+- Scheduled check-ins as checklist items, due before the end date
+- A decision recorded before the end date: confirmed, not confirmed, or extended
+  where the contract provides for it
+- The decision produces a document in the vault — a confirmation letter is
+  evidence, not a status field
+
+**This is the step with a court ruling behind it.** Unilateral extension of
+probation has been held unlawful. Practically:
+
+- A probation reaching its end with no decision is a **failure**, not a pending
+  item. It should be impossible to miss quietly, which means it goes to the alert
+  engine and to a page somebody actually opens.
+- An extension needs a basis. If the contract does not provide for one, the
+  system should say so rather than offering it as a third button.
+- **Whether silence confirms or silence extends is not ours to choose.** Build
+  the rule in one place, named, so that whichever answer comes back is a change
+  to that function and to its tests.
+- Standards recorded *at the start* are the whole point. A standard produced
+  after somebody has failed it is not a standard, and the court will say so.
+
+**Acceptance criteria**
+- [ ] Standards are recorded when probation begins, and cannot be edited after
+      the end date without leaving a trace
+- [ ] A decision cannot be recorded without a reason and an author
+- [ ] A probation past its end date with no decision appears on the alert engine
+      and on an HR page, and stays there
+- [ ] A confirmation or non-confirmation writes a document into the vault
+- [ ] The "silence" rule lives in one named function with its own tests
+
+---
+
+### Step 5.4 — Offboarding
+
+**Branch:** `feature/POS-5.4-offboarding`
+**Depends on:** 5.1, 5.3
+
+**Build**
+- Ending an employment offers to create the leaving checklist
+- Notice period worked out from the employment, not typed in
+- Exit interview recorded, or recorded as declined
+- **Access revocation as a step that actually revokes**, not one that reminds
+  somebody to
+- Final settlement: the untaken leave balance at the last working day, handed to
+  Finance rather than calculated here
+- Certificate of service produced as a document
+
+**Access revocation is the one to get right.** `access_application` exists
+precisely so that access can be withdrawn without deleting the account and losing
+the audit trail anchored to it. The checklist item should remove it, record that
+it did, and say so — a tick next to "revoke access" that revokes nothing is the
+worst outcome in this stage, because everybody believes it.
+
+**Things that will go wrong here**
+- **A leaver's documents and record do not disappear**, and should not. Retention
+  is Stage 6.4. What ends is access, not the record.
+- **Somebody who leaves and returns** is one `Person` with a second
+  `Employment`. The offboarding must not close anything that a rehire would need.
+- **The final leave balance is a number Finance acts on.** It is produced here
+  and paid elsewhere; this stage must not imply it has been paid.
+
+**Acceptance criteria**
+- [ ] Ending an employment creates the leaving checklist
+- [ ] The access revocation step removes `access_application` and records it
+- [ ] A revoked account can still be found in the access log and in the register
+- [ ] The final leave balance is shown as at the last working day
+- [ ] A certificate of service is written into the vault
+- [ ] A rehire creates a second employment without disturbing the first
+
+---
+
+### Step 5.5 — Assets
+
+**Branch:** `feature/POS-5.5-assets`
+**Depends on:** 5.1
+
+**Build**
+- `Asset`: what it is, its identifier, which entity owns it, its condition
+- Issue and return against a person, with dates and condition at each end
+- Outstanding assets appear on the leaving checklist and block its completion
+- An asset register HR and IT can both read
+
+**Why it belongs in this stage rather than its own.** The only moment anybody
+reliably thinks about a laptop is when somebody is leaving with it. An asset
+register maintained separately from offboarding is an asset register that is
+wrong.
+
+**Acceptance criteria**
+- [ ] An asset can be issued to one person at a time and the history is kept
+- [ ] Outstanding assets block a leaving checklist being called complete
+- [ ] Condition is recorded at issue and at return
+- [ ] An asset belonging to one entity is not silently issued to another's staff
+- [ ] Nothing is deleted; a written-off asset is marked, not removed
+
+---
+
+**→ HR REVIEW MILESTONE.** Phibi runs a joiner and a leaver end to end on
+staging, for somebody other than herself, and checks that the access revocation
+actually revoked. Anything she cannot do without asking is a defect. Capture
+every change as a roadmap edit rather than a message.
 
 ---
 
