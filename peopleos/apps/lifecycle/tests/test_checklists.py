@@ -380,15 +380,32 @@ class TestTheSmallPartsThatOtherStepsWillLeanOn:
         with pytest.raises(ValidationError, match="Say why"):
             item.clean()
 
+    def test_a_step_marked_not_needed_with_a_reason_is_accepted(self):
+        checklist = services.start_checklist(person=PersonFactory(), template=_joining_template(), event_date=START)
+        item = checklist.items.first()
+        item.status = ItemStatus.NOT_NEEDED
+        item.note = "They already had a laptop."
+
+        item.clean()  # does not raise
+
+        assert item.note == "They already had a laptop."
+
     def test_an_unknown_assignee_role_resolves_to_nobody(self):
         """Rather than to somebody arbitrary. A step with no owner is visible to
         HR; a step with the wrong owner is visible to the wrong person."""
         assert services.resolve_assignee("SOMETHING_ELSE", PersonFactory()) is None
 
-    def test_a_step_with_no_document_type_is_not_answered_by_the_vault(self):
+    def test_an_ordinary_step_is_waiting_on_nothing(self):
         checklist = services.start_checklist(person=PersonFactory(), template=_joining_template(), event_date=START)
 
-        assert services.is_satisfied_by_a_document(checklist.items.first()) is False
+        assert services.evidence_missing(checklist.items.first()) is None
+
+    def test_a_checklist_step_reads_as_its_title(self):
+        """It reaches the admin and the refusal messages, where "ChecklistItem
+        object (uuid)" tells somebody nothing."""
+        checklist = services.start_checklist(person=PersonFactory(), template=_joining_template(), event_date=START)
+
+        assert str(checklist.items.get(position=1)) == "Send the contract"
 
 
 class TestWhoCanSeeAChecklist:

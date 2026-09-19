@@ -18,7 +18,7 @@ from peopleos.apps.lifecycle.models import TaskTemplate, TaskTemplateItem
 class TaskTemplateItemInline(admin.TabularInline):
     model = TaskTemplateItem
     extra = 1
-    fields = ["position", "title", "assignee", "due_after_days", "blocks_completion", "document_type"]
+    fields = ["position", "title", "assignee", "due_after_days", "blocks_completion", "action", "document_type"]
 
 
 @admin.register(TaskTemplate)

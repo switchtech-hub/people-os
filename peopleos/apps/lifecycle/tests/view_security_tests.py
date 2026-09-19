@@ -5,6 +5,7 @@ steps at all; whether they may do *this* one is who it landed on.
 """
 
 import datetime as dt
+from unittest import mock
 
 from django.urls import reverse
 
@@ -15,7 +16,9 @@ from peopleos.apps.accounts.factories import UserFactory
 from peopleos.apps.lifecycle import services
 from peopleos.apps.lifecycle.choices import Assignee, ItemStatus, LifecycleEvent
 from peopleos.apps.lifecycle.factories import TaskTemplateFactory, TaskTemplateItemFactory
+from peopleos.apps.lifecycle.models import Checklist
 from peopleos.apps.people.factories import PersonFactory
+from peopleos.apps.people.models import Person
 
 pytestmark = pytest.mark.django_db
 
@@ -241,3 +244,105 @@ class TestSkipItemView:
         item = _checklist_for(PersonFactory()).items.get()
 
         assert client.post(self._url(item), {"reason": "x"}).status_code == 302
+
+
+class TestOnboardingView:
+    """Two controls, as everywhere. The permission says whether this kind of
+    user runs onboarding at all; ``visible_to`` says whose joiners they see."""
+
+    URL = "lifecycle.OnboardingView"
+
+    def test_an_anonymous_visitor_is_sent_to_sign_in(self, client):
+        response = client.get(reverse(self.URL))
+
+        assert response.status_code == 302
+        assert "/accounts/login/" in response["Location"]
+
+    def test_an_employee_may_not_open_it_at_all(self, client):
+        """403 and not 404: running onboarding is the wrong kind of access for
+        an employee, and the page itself is no secret."""
+        person = PersonFactory(user=UserFactory(role=roles.EMPLOYEE))
+        client.force_login(person.user)
+
+        assert client.get(reverse(self.URL)).status_code == 403
+
+    def test_a_team_lead_may_not_either(self, client):
+        person = PersonFactory(user=UserFactory(role=roles.TEAM_LEAD))
+        client.force_login(person.user)
+
+        assert client.get(reverse(self.URL)).status_code == 403
+
+    def test_hr_may(self, client):
+        user = UserFactory(role=roles.HR)
+        PersonFactory(user=user)
+        client.force_login(user)
+
+        assert client.get(reverse(self.URL)).status_code == 200
+
+    def test_a_joiner_out_of_scope_is_not_listed_as_missing_a_checklist(self, client):
+        """The unstarted list is built from the register, so it has to be
+        scoped like the register. A name leaking through a count is still a
+        name leaking."""
+        from peopleos.apps.people.factories import EmploymentFactory
+
+        user = UserFactory(role=roles.HR)
+        PersonFactory(user=user)
+        EmploymentFactory(person=PersonFactory(), start_date=dt.date(2026, 9, 1), end_date=None)
+        client.force_login(user)
+
+        with mock.patch.object(Person.objects, "visible_to", return_value=Person.objects.none()):
+            response = client.get(reverse(self.URL))
+
+        assert response.context["unstarted"] == []
+
+
+class TestStartOnboardingView:
+    URL = "lifecycle.StartOnboardingView"
+
+    def _employment(self):
+        from peopleos.apps.people.factories import EmploymentFactory
+
+        TaskTemplateItemFactory(
+            template=TaskTemplateFactory(name="Joining", event=LifecycleEvent.JOINING), title="A step"
+        )
+        return EmploymentFactory(person=PersonFactory(), start_date=dt.date(2026, 9, 1), end_date=None)
+
+    def test_an_anonymous_visitor_is_sent_to_sign_in(self, client):
+        response = client.post(reverse(self.URL, args=[self._employment().pk]))
+
+        assert response.status_code == 302
+        assert "/accounts/login/" in response["Location"]
+
+    def test_an_employee_may_not_start_one(self, client):
+        employment = self._employment()
+        person = PersonFactory(user=UserFactory(role=roles.EMPLOYEE))
+        client.force_login(person.user)
+
+        response = client.post(reverse(self.URL, args=[employment.pk]))
+
+        assert response.status_code == 403
+        assert not Checklist.objects.exists()
+
+    def test_it_will_not_be_done_by_a_get(self, client):
+        """Starting a checklist writes. A link somebody follows, or a page a
+        browser prefetches, must not create one."""
+        employment = self._employment()
+        user = UserFactory(role=roles.HR)
+        PersonFactory(user=user)
+        client.force_login(user)
+
+        assert client.get(reverse(self.URL, args=[employment.pk])).status_code == 405
+        assert not Checklist.objects.exists()
+
+    def test_a_joiner_out_of_scope_is_404_and_not_403(self, client):
+        """403 would confirm that employment exists."""
+        employment = self._employment()
+        user = UserFactory(role=roles.HR)
+        PersonFactory(user=user)
+        client.force_login(user)
+
+        with mock.patch.object(Person.objects, "visible_to", return_value=Person.objects.none()):
+            response = client.post(reverse(self.URL, args=[employment.pk]))
+
+        assert response.status_code == 404
+        assert not Checklist.objects.exists()

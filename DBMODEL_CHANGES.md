@@ -398,4 +398,24 @@ names to attnames. Worst kind of failure for a control like this: everything loo
   their own copies.
 - Migrations `lifecycle/0001_initial.py` and `0002_alter_checklistitem_status.py` —
   four new tables, nothing existing touched. 0002 is a label on `status`, no data change.
+
+## POS-5.2 — Onboarding
+
+- Adds `action` to `TaskTemplateItem` and `ChecklistItem`. It is the second half of
+  the rule `document_type` started: where the platform already holds the fact, the
+  step reads it instead of trusting a tick. `ISSUE_LOGIN` closes when the person has
+  an account, not when somebody says they made one.
+- **No field records "onboarding".** A joining checklist is a `Checklist` whose event
+  is `JOINING`, and onboarding is a view over those. A separate `Onboarding` model
+  would have given two places for the same facts to disagree about who is joining.
+- **Starting an employment does not itself start a checklist.** The offer is on the
+  form; the roster importer creates employments without one. Twenty-six joining
+  checklists for people who started three years ago would leave the page that shows
+  who needs chasing opening on a backlog nobody owes.
+- Migration `lifecycle/0003_checklistitem_action_tasktemplateitem_action.py` — two
+  added columns, both defaulted, nothing existing rewritten.
+- Removed `ChecklistItem.is_overdue()` and `services.is_satisfied_by_a_document()`.
+  Both were dead: `evidence_missing()` replaced the second, and nothing ever called
+  the first. No database change.
+- Backwards compatible: yes.
 - Backwards compatible: yes.

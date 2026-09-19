@@ -19,6 +19,7 @@ from typing import Any
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import QuerySet
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
@@ -28,6 +29,7 @@ from django.utils.translation import ngettext
 from django.views.generic import CreateView, DetailView, FormView, ListView, TemplateView, UpdateView, View
 
 from peopleos.apps.accounts.mixins import SensitiveReadLogMixin
+from peopleos.apps.lifecycle import services as lifecycle_services
 from peopleos.apps.people import services
 from peopleos.apps.people.forms import (
     AllocationFormSet,
@@ -198,13 +200,30 @@ class PersonActionMixin:
 
 
 class StartEmploymentView(LoginRequiredMixin, PermissionRequiredMixin, PersonActionMixin, FormView):
+    """Take somebody on, and offer to start them on a joining checklist.
+
+    Composed here rather than inside ``start_employment``, because not every
+    employment is somebody joining. The roster importer creates employments in
+    bulk for people who started years ago, and a rehire or a contract renewal
+    is an employment beginning without a first day to run steps against. The
+    intent belongs to this screen, where one named person is being taken on
+    today, and the whole thing is one transaction so a checklist cannot survive
+    an employment that failed to save.
+    """
+
     permission_required = "people.add_employment"
     form_class = StartEmploymentForm
     heading = "Start an employment"
     success_message = "Employment recorded."
 
+    @transaction.atomic
     def apply(self, form) -> None:  # type: ignore[no-untyped-def]
-        services.start_employment(person=self.person, **form.cleaned_data)
+        fields = dict(form.cleaned_data)
+        template = fields.pop("joining_template", None)
+        employment = services.start_employment(person=self.person, **fields)
+        if template is not None:
+            lifecycle_services.start_onboarding(employment=employment, template=template)
+            self.success_message = "Employment recorded and the joining checklist started."
 
 
 class EndEmploymentView(LoginRequiredMixin, PermissionRequiredMixin, PersonActionMixin, FormView):

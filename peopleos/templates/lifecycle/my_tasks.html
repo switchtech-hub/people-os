@@ -19,7 +19,12 @@
               <td>
                 {{ item.title }}
                 {% if item.detail %}<br><span class="text-muted small">{{ item.detail }}</span>{% endif %}
-                {% if item.document_type %}<br><span class="text-muted small">{% blocktrans trimmed with type=item.document_type.name %}Needs a {{ type }} in the vault.{% endblocktrans %}</span>{% endif %}
+                {% if item.waiting_for %}
+                  <br><span class="text-muted small">
+                    {{ item.waiting_for.message }}
+                    <a href="{{ item.waiting_for.url }}">{% trans "Do it now" %}</a>
+                  </span>
+                {% endif %}
                 {% if not item.assigned_to %}<br><span class="text-muted small">{% trans "Nobody held this role, so it is with HR." %}</span>{% endif %}
               </td>
               <td>{{ item.checklist.person.display_name }}</td>

@@ -7,14 +7,16 @@ or remove one they still owe.
 """
 
 import datetime as dt
+from typing import NamedTuple
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import models, transaction
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from peopleos.apps.accounts.roles import HR
-from peopleos.apps.lifecycle.choices import Assignee, ItemStatus
+from peopleos.apps.lifecycle.choices import Assignee, ItemAction, ItemStatus, LifecycleEvent
 from peopleos.apps.lifecycle.models import Checklist, ChecklistItem, TaskTemplate
 from peopleos.lib.log import getLogger
 
@@ -88,6 +90,7 @@ def start_checklist(*, person, template: TaskTemplate, event_date: dt.date) -> C
                 assigned_to=resolve_assignee(item.assignee, person),
                 due_on=event_date + dt.timedelta(days=item.due_after_days),
                 blocks_completion=item.blocks_completion,
+                action=item.action,
                 document_type=item.document_type,
             )
             for item in template.items.all()
@@ -96,22 +99,86 @@ def start_checklist(*, person, template: TaskTemplate, event_date: dt.date) -> C
     return checklist
 
 
-def is_satisfied_by_a_document(item: ChecklistItem) -> bool:
-    """Whether the vault already answers this step.
+class MissingEvidence(NamedTuple):
+    """What a step is waiting for, and where to go and do it.
 
-    "Signed contract received" ticked by somebody who meant to file it later is
-    exactly the gap that matters in a dispute, so where a step names a document
-    type the answer comes from the vault rather than from a tick.
+    The message alone would be enough to refuse with. The link is here because
+    a refusal is only useful if whoever reads it can act on it: "file the
+    contract first", on a screen with no way to file the contract, is how a step
+    stays open for three weeks.
     """
-    if item.document_type_id is None:
-        return False
+
+    code: str
+    message: str
+    url: str
+
+
+def is_satisfied_by_an_account(item: ChecklistItem) -> bool:
+    """Whether the person this checklist is about can actually sign in.
+
+    The same argument as the document. An account does not come into existence
+    because somebody remembered to tick that they had created one.
+    """
+    return item.checklist.person.user_id is not None
+
+
+def _filed(pairs: set[tuple]) -> set[tuple]:
+    """Which of these (person, document type) pairs the vault actually holds."""
+    if not pairs:
+        return set()
     from peopleos.apps.documents.models import Document
 
-    return (
+    return set(
         Document.objects.current()
-        .filter(person_id=item.checklist.person_id, document_type_id=item.document_type_id)
-        .exists()
+        .filter(
+            person_id__in={person_id for person_id, _ in pairs},
+            document_type_id__in={type_id for _, type_id in pairs},
+        )
+        .values_list("person_id", "document_type_id")
     )
+
+
+def evidence_missing(item: ChecklistItem, *, filed: set[tuple] | None = None) -> MissingEvidence | None:
+    """What this step still needs, or ``None`` if it may be ticked.
+
+    One function, so that a step answered by a document and a step answered by
+    an account refuse in the same way, and so that a third kind later is a
+    branch here rather than a second rule somewhere else.
+
+    ``filed`` lets a page that is showing many steps do the vault lookup once
+    for all of them. Left out, this asks for itself.
+    """
+    if item.document_type_id:
+        pair = (item.checklist.person_id, item.document_type_id)
+        known = _filed({pair}) if filed is None else filed
+        if pair not in known:
+            return MissingEvidence(
+                code="document_missing",
+                message=_("File the %(type)s first. This step is answered by the document, not by a tick.")
+                % {"type": item.document_type.name},
+                url=reverse("documents.DocumentUploadView", args=[item.checklist.person_id]),
+            )
+    if item.action == ItemAction.ISSUE_LOGIN and not is_satisfied_by_an_account(item):
+        return MissingEvidence(
+            code="account_missing",
+            message=_("Issue the login first. This step is answered by the account, not by a tick."),
+            url=reverse("people.IssueLoginView", args=[item.checklist.person_id]),
+        )
+    return None
+
+
+def annotate_waiting_for(items) -> list[ChecklistItem]:
+    """Attach ``waiting_for`` to each step, in one vault query rather than N.
+
+    A page listing thirty steps should not ask the vault thirty times. The
+    account side costs nothing extra as long as the caller has selected the
+    person, which every caller does.
+    """
+    items = list(items)
+    filed = _filed({(i.checklist.person_id, i.document_type_id) for i in items if i.document_type_id})
+    for item in items:
+        item.waiting_for = evidence_missing(item, filed=filed)
+    return items
 
 
 @transaction.atomic
@@ -119,12 +186,9 @@ def complete_item(*, item: ChecklistItem, by, note: str = "") -> ChecklistItem:
     """Mark a step done, refusing where the vault disagrees."""
     if item.status == ItemStatus.DONE:
         raise ValidationError(_("That step is already done."), code="already_done")
-    if item.document_type_id and not is_satisfied_by_a_document(item):
-        raise ValidationError(
-            _("File the %(type)s first. This step is answered by the document, not by a tick.")
-            % {"type": item.document_type.name},
-            code="document_missing",
-        )
+    missing = evidence_missing(item)
+    if missing is not None:
+        raise ValidationError(missing.message, code=missing.code)
 
     item.status = ItemStatus.DONE
     item.done_at = timezone.now()
@@ -181,3 +245,68 @@ def progress(checklist: Checklist, on: dt.date | None = None) -> dict:
         "blocking": len([i for i in outstanding if i.blocks_completion]),
         "is_complete": checklist.completed_at is not None,
     }
+
+
+# --- Onboarding -------------------------------------------------------------
+#
+# Deliberately not inside ``people.services.start_employment``. The roster
+# importer creates employments too, and starting twenty-six joining checklists
+# for people who joined three years ago would be worse than starting none: the
+# page that is supposed to show who needs chasing would open on a backlog
+# nobody owes. Starting a checklist is an intent expressed on one screen, by
+# somebody taking one person on today.
+
+
+def joining_templates() -> "models.QuerySet":
+    """The templates HR may start a joiner on. Retired ones are not offered."""
+    return TaskTemplate.objects.for_event(LifecycleEvent.JOINING)
+
+
+def default_joining_template() -> TaskTemplate | None:
+    """What to tick by default when there is only one sensible answer."""
+    return joining_templates().first()
+
+
+def start_onboarding(*, employment, template: TaskTemplate) -> Checklist:
+    """The joining checklist for one employment.
+
+    Hangs off the start date rather than today, so a hire recorded a week late
+    has a step that was already due when it was written down, rather than a
+    week of grace nobody granted.
+    """
+    return start_checklist(person=employment.person, template=template, event_date=employment.start_date)
+
+
+def next_step(checklist: Checklist) -> ChecklistItem | None:
+    """The one step to name when there is only room to name one.
+
+    The oldest outstanding step, not the newest. "Where has this got to" is
+    answered by what it is waiting on, and what it is waiting on is the thing
+    that has been waiting longest.
+    """
+    return min(
+        (i for i in checklist.items.all() if i.status == ItemStatus.OPEN),
+        key=lambda i: (i.due_on, i.position),
+        default=None,
+    )
+
+
+def joiners_without_a_checklist(*, since: dt.date, visible_to=None):
+    """People who started recently and were never put on one.
+
+    The failure this page exists to catch. A joiner with a stalled checklist is
+    visible; a joiner nobody started a checklist for is invisible, and is the
+    one whose contract is still unsigned in March.
+    """
+    from peopleos.apps.people.models import Employment, Person
+
+    people = Person.objects.all() if visible_to is None else Person.objects.visible_to(visible_to)
+    started = Checklist.objects.for_event(LifecycleEvent.JOINING).values("person_id", "event_date")
+    pairs = {(row["person_id"], row["event_date"]) for row in started}
+    return [
+        employment
+        for employment in Employment.objects.filter(
+            person__in=people, start_date__gte=since, end_date__isnull=True
+        ).select_related("person", "employer")
+        if (employment.person_id, employment.start_date) not in pairs
+    ]

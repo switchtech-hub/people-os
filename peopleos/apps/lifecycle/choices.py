@@ -30,3 +30,19 @@ class ItemStatus(models.TextChoices):
     OPEN = "OPEN", _("outstanding")
     DONE = "DONE", _("done")
     NOT_NEEDED = "NOT_NEEDED", _("not needed")
+
+
+class ItemAction(models.TextChoices):
+    """What answers a step, beyond somebody saying it is done.
+
+    The same argument as ``document_type``: a tick records that somebody
+    remembered, not that the thing happened. Where the platform already holds
+    the fact, the step should read it.
+
+    This is both the evidence and the link. A step that issues a login sends
+    whoever owns it to the invitation screen, and closes when the account is
+    there - not when they come back and tick it.
+    """
+
+    NONE = "NONE", _("nothing; it is ticked when done")
+    ISSUE_LOGIN = "ISSUE_LOGIN", _("an account for them to sign in with")

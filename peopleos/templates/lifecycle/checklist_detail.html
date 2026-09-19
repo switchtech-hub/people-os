@@ -17,12 +17,18 @@
         <tr><th>{% trans "Step" %}</th><th>{% trans "Falls to" %}</th><th>{% trans "Due" %}</th><th>{% trans "Status" %}</th></tr>
       </thead>
       <tbody>
-        {% for item in checklist.items.all %}
+        {% for item in items %}
           <tr{% if item.status != "OPEN" %} class="text-muted"{% endif %}>
             <td>
               {{ item.title }}
               {% if item.blocks_completion %}<span class="badge text-bg-light ms-1">{% trans "blocking" %}</span>{% endif %}
               {% if item.note %}<br><span class="small">{{ item.note }}</span>{% endif %}
+              {% if item.status == "OPEN" and item.waiting_for %}
+                <br><span class="text-muted small">
+                  {{ item.waiting_for.message }}
+                  <a href="{{ item.waiting_for.url }}">{% trans "Do it now" %}</a>
+                </span>
+              {% endif %}
             </td>
             <td class="small">{{ item.assigned_to.display_name|default:item.get_assignee_role_display }}</td>
             <td class="text-nowrap">

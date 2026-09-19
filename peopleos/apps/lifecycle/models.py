@@ -24,7 +24,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from peopleos.apps.lifecycle.choices import Assignee, ItemStatus, LifecycleEvent
+from peopleos.apps.lifecycle.choices import Assignee, ItemAction, ItemStatus, LifecycleEvent
 from peopleos.lib.models import ProjectBaseModel
 
 
@@ -82,6 +82,16 @@ class TaskTemplateItem(ProjectBaseModel):
         verbose_name=_("must be done before this is finished"),
         help_text=_("An outstanding blocking step stops the whole checklist being called complete."),
     )
+    action = models.CharField(
+        max_length=20,
+        choices=ItemAction.choices,
+        default=ItemAction.NONE,
+        verbose_name=_("answered by"),
+        help_text=_(
+            "Where the platform already holds the fact, the step reads it rather than "
+            "trusting a tick. A step that issues a login closes when the account exists."
+        ),
+    )
     document_type = models.ForeignKey(
         "documents.DocumentType",
         null=True,
@@ -116,6 +126,9 @@ class TaskTemplateItem(ProjectBaseModel):
 class ChecklistQuerySet(models.QuerySet):
     def open(self) -> "ChecklistQuerySet":
         return self.filter(completed_at__isnull=True)
+
+    def for_event(self, event: str) -> "ChecklistQuerySet":
+        return self.filter(event=event)
 
     def visible_to(self, user) -> "ChecklistQuerySet":
         """A checklist is never more visible than the person it is about, plus
@@ -214,6 +227,12 @@ class ChecklistItem(ProjectBaseModel):
     )
     due_on = models.DateField(verbose_name=_("due"))
     blocks_completion = models.BooleanField(default=False, verbose_name=_("blocking"))
+    action = models.CharField(
+        max_length=20,
+        choices=ItemAction.choices,
+        default=ItemAction.NONE,
+        verbose_name=_("answered by"),
+    )
     document_type = models.ForeignKey(
         "documents.DocumentType",
         null=True,
@@ -264,6 +283,3 @@ class ChecklistItem(ProjectBaseModel):
             raise ValidationError(
                 {"note": _("Say why it was not needed. A step waved through without a reason is a gap.")}
             )
-
-    def is_overdue(self, on: dt.date) -> bool:
-        return self.status == ItemStatus.OPEN and self.due_on < on

@@ -6,6 +6,8 @@ from django import forms
 from django.utils.translation import gettext_lazy as _
 
 from peopleos.apps.core.models import Department, Entity
+from peopleos.apps.lifecycle import services as lifecycle_services
+from peopleos.apps.lifecycle.models import TaskTemplate
 from peopleos.apps.people import services
 from peopleos.apps.people.choices import ContractType
 from peopleos.apps.people.models import BankAccount, ContactDetail, NextOfKin, Person
@@ -94,12 +96,28 @@ class StartEmploymentForm(BootstrapFormMixin, forms.Form):
     annual_gross = forms.DecimalField(
         required=False, min_value=0, max_digits=14, decimal_places=2, label=_("annual gross")
     )
+    joining_template = forms.ModelChoiceField(
+        queryset=TaskTemplate.objects.none(),
+        required=False,
+        empty_label=_("do not start one"),
+        label=_("start a joining checklist"),
+        help_text=_("The steps are copied now. Editing the template afterwards will not change them."),
+    )
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         # The queryset, not just the validator: an employer that cannot legally
         # employ anyone should never appear in the list to begin with.
         self.fields["employer"].queryset = Entity.objects.legal_employers()
+
+        # Offered, not imposed. A rehire or a contract renewal is an employment
+        # starting without anybody joining, and HR should not have to undo a
+        # checklist that started itself - there is no undo, checklists are kept.
+        templates = lifecycle_services.joining_templates()
+        self.fields["joining_template"].queryset = templates
+        self.fields["joining_template"].initial = templates.first()
+        if not templates.exists():
+            del self.fields["joining_template"]
 
 
 class EndEmploymentForm(BootstrapFormMixin, forms.Form):

@@ -1,0 +1,87 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Onboarding" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "Onboarding" %}{% endblock %}
+{% block content %}
+  {% if unstarted %}
+    <div class="card bg-white p-4 mb-3">
+      <h2 class="h6 mb-1">{% trans "Started work, not on a checklist" %}</h2>
+      <p class="text-muted small">
+        {% trans "Recorded as employed, but nobody put them on a joining checklist." %}
+      </p>
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr><th>{% trans "Person" %}</th><th>{% trans "Employer" %}</th><th>{% trans "Started" %}</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for employment in unstarted %}
+            <tr>
+              <td>{{ employment.person.display_name }}</td>
+              <td class="small">{{ employment.employer.name }}</td>
+              <td class="text-nowrap">{{ employment.start_date|date:"j M Y" }}</td>
+              <td class="text-end">
+                {% if perms.lifecycle.add_checklist %}
+                  <form method="post" action="{% url 'lifecycle.StartOnboardingView' employment.pk %}" class="d-inline">
+                    {% csrf_token %}
+                    <button class="btn btn-sm btn-outline-primary">{% trans "Start one" %}</button>
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+
+  <div class="card bg-white p-4">
+    <h2 class="h6 mb-3">{% trans "Joining, in progress" %}</h2>
+    {% if rows %}
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th>{% trans "Person" %}</th><th>{% trans "Started" %}</th>
+            <th>{% trans "Waiting on" %}</th><th>{% trans "Left" %}</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <td>{{ row.checklist.person.display_name }}</td>
+              <td class="text-nowrap">{{ row.checklist.event_date|date:"j M Y" }}</td>
+              <td>
+                {% if row.stuck_on %}
+                  {{ row.stuck_on.title }}
+                  <span class="text-muted small">
+                    &middot; {{ row.stuck_on.assigned_to.display_name|default:row.stuck_on.get_assignee_role_display }}
+                  </span>
+                  {% if row.stuck_on.due_on < today %}
+                    <span class="badge text-bg-warning ms-1">{% trans "overdue" %}</span>
+                  {% endif %}
+                {% else %}
+                  <span class="text-muted small">{% trans "Nothing outstanding." %}</span>
+                {% endif %}
+              </td>
+              <td class="text-nowrap">
+                {{ row.progress.outstanding }} {% trans "of" %} {{ row.progress.total }}
+                {% if row.progress.overdue %}
+                  <span class="badge text-bg-warning ms-1">{{ row.progress.overdue }}</span>
+                {% endif %}
+              </td>
+              <td class="text-end">
+                <a href="{% url 'lifecycle.ChecklistDetailView' row.checklist.pk %}">{% trans "Open" %}</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "Nobody is currently joining." %}</p>
+    {% endif %}
+    {% if not has_template %}
+      <p class="text-muted small mb-0 mt-3">
+        {% trans "No joining checklist has been written down yet, so nobody can be started on one. HR adds one under task templates." %}
+      </p>
+    {% endif %}
+  </div>
+{% endblock %}
