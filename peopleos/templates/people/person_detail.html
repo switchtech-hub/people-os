@@ -175,6 +175,9 @@ permission. A team lead reaches a colleague's page and sees the first card only.
               {% if employment.end_date %}{{ employment.end_date|date:"j M Y" }}{% else %}{% trans "current" %}{% endif %}
               {% if employment.probation_end_date %}
                 · {% trans "probation to" %} {{ employment.probation_end_date|date:"j M Y" }}
+                {% if employment.probation %}
+                  <a class="ms-1" href="{% url 'lifecycle.ProbationDetailView' employment.probation.pk %}">{% trans "the record" %}</a>
+                {% endif %}
               {% endif %}
             </span>
             {% if employment.end_reason %}<br><span class="text-muted">{{ employment.end_reason }}</span>{% endif %}
@@ -184,6 +187,10 @@ permission. A team lead reaches a colleague's page and sees the first card only.
               {% if perms.people.add_salaryrecord %}
                 <a class="btn btn-sm btn-outline-secondary"
                    href="{% url 'people.ChangeSalaryView' person.pk employment.pk %}">{% trans "Change salary" %}</a>
+              {% endif %}
+              {% if perms.lifecycle.add_probation and employment.probation_end_date and not employment.probation %}
+                <a class="btn btn-sm btn-outline-secondary"
+                   href="{% url 'lifecycle.StartProbationView' employment.pk %}">{% trans "Record probation" %}</a>
               {% endif %}
               {% if perms.people.change_employment %}
                 <a class="btn btn-sm btn-outline-secondary"

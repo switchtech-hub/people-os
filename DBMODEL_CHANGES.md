@@ -419,3 +419,38 @@ names to attnames. Worst kind of failure for a control like this: everything loo
   the first. No database change.
 - Backwards compatible: yes.
 - Backwards compatible: yes.
+
+
+## POS-5.3 — Probation
+
+- Adds `Probation`, `ProbationStandard` and `ProbationDecision`, and one more value
+  to `LifecycleEvent` (`CONFIRMATION`) so a probation can carry a checklist of
+  check-ins the way joining does.
+- **Not four more columns on `Employment`.** What matters here is not the dates but
+  the paper: what somebody was told they would be assessed against, when they were
+  told it, and what was decided. Those are records with their own authors and their
+  own moments, and columns on a row HR edits have neither.
+- **`ProbationStandard` is added, never edited** — `immutable_fields` covers
+  description and date, and `can_be_deleted()` is `False`. A standard that can be
+  rewritten in August is not evidence of what somebody was told in February.
+  `recorded_on` is stored rather than inferred, so one that turned up the week of
+  the decision says so.
+- **`ProbationDecision` is append-only.** An extension is a decision in its own
+  right and is followed by another, so a probation carries several in order.
+  `outcome`, `decided_on`, `decided_by` and `extended_to` are immutable.
+- **`Probation.ends_on` is the live date; `Employment.probation_end_date` keeps what
+  was originally agreed.** An extension moves the first and never the second, so it
+  adds to the history rather than rewriting it. The help text on
+  `Employment.probation_end_date` changed to say so — it previously said probation
+  could not be extended, which is wrong where a contract provides for one.
+- `letter` is a nullable `OneToOneField` to `Document`. Nullable on purpose: the
+  decision has to be recordable on the day it is made or the deadline that matters
+  gets missed while somebody looks for a scanner, and a decision with no letter
+  filed stays visible as one.
+- Migrations `lifecycle/0004_alter_checklist_event_alter_tasktemplate_event_and_more.py`
+  (three new tables plus the new event value) and
+  `people/0006_alter_employment_probation_end_date.py` (help text only, no data
+  change).
+- Backwards compatible: yes. Every employment recorded before this step keeps its
+  `probation_end_date` and keeps alerting on it; the alert engine falls back to that
+  date where no `Probation` row exists.

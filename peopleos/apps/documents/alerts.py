@@ -218,7 +218,15 @@ def probation_ends_due(today: dt.date) -> list[Deadline]:
     Unlike a contract end, a probation date that has already passed still warns.
     A contract that ended is over; a probation nobody decided on is a live
     problem and stays one.
+
+    **A decision silences it; an extension moves it.** Step 5.3 records both.
+    Where a ``Probation`` exists its date is the one that counts, because an
+    extension moves that date and leaves ``Employment.probation_end_date``
+    holding what was originally agreed. Where none exists - every hire recorded
+    before 5.3 - the employment's own date still warns, so nobody falls out of
+    the net by having been entered early.
     """
+    from peopleos.apps.lifecycle.models import Probation
     from peopleos.apps.people.models import Employment
 
     to = hr_recipients()
@@ -227,18 +235,24 @@ def probation_ends_due(today: dt.date) -> list[Deadline]:
         .filter(models.Q(end_date__isnull=True) | models.Q(end_date__gte=today))
         .select_related("person", "employer")
     )
+    probations = {p.employment_id: p for p in Probation.objects.filter(employment__in=employments)}
     managers = line_managers_for({e.person_id for e in employments})
-    return [
-        Deadline(
-            subject=employment,
-            kind=ExpiryKind.PROBATION_END,
-            expires_on=employment.probation_end_date,
-            person=employment.person,
-            label=_("Probation decision due"),
-            recipients=to + managers[employment.person_id],
+    deadlines = []
+    for employment in employments:
+        probation = probations.get(employment.pk)
+        if probation is not None and probation.closed_at is not None:
+            continue
+        deadlines.append(
+            Deadline(
+                subject=employment,
+                kind=ExpiryKind.PROBATION_END,
+                expires_on=probation.ends_on if probation else employment.probation_end_date,
+                person=employment.person,
+                label=_("Probation decision due"),
+                recipients=to + managers[employment.person_id],
+            )
         )
-        for employment in employments
-    ]
+    return deadlines
 
 
 #: Add a kind by adding a function here. Nothing below this line changes.

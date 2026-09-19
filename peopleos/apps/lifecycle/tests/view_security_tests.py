@@ -346,3 +346,164 @@ class TestStartOnboardingView:
 
         assert response.status_code == 404
         assert not Checklist.objects.exists()
+
+
+class TestProbationViews:
+    """Two controls, as everywhere. The permission decides whether this kind of
+    user touches probation at all; ``visible_to`` decides whose.
+
+    404 and not 403 for a probation out of scope: a 403 would confirm that
+    person is on probation, which is the fact being protected.
+    """
+
+    def _probation(self, allows_extension=False):
+        from peopleos.apps.lifecycle import probation as probation_rules
+        from peopleos.apps.people.factories import EmploymentFactory
+
+        employment = EmploymentFactory(
+            person=PersonFactory(),
+            start_date=dt.date(2026, 3, 2),
+            end_date=None,
+            probation_end_date=dt.date(2026, 9, 2),
+        )
+        return probation_rules.start_probation(
+            employment=employment,
+            ends_on=dt.date(2026, 9, 2),
+            standards=["Close the month-end within five working days"],
+            contract_allows_extension=allows_extension,
+        )
+
+    def _hr(self, client):
+        user = UserFactory(role=roles.HR)
+        PersonFactory(user=user)
+        client.force_login(user)
+        return user
+
+    def test_an_anonymous_visitor_is_sent_to_sign_in(self, client):
+        response = client.get(reverse("lifecycle.ProbationListView"))
+
+        assert response.status_code == 302
+        assert "/accounts/login/" in response["Location"]
+
+    def test_an_employee_may_not_open_the_list(self, client):
+        person = PersonFactory(user=UserFactory(role=roles.EMPLOYEE))
+        client.force_login(person.user)
+
+        assert client.get(reverse("lifecycle.ProbationListView")).status_code == 403
+
+    def test_a_team_lead_may_read_it(self, client):
+        """The decision is theirs to make and the alerts already write to them.
+        Whose probations they see is scope."""
+        person = PersonFactory(user=UserFactory(role=roles.TEAM_LEAD))
+        client.force_login(person.user)
+
+        assert client.get(reverse("lifecycle.ProbationListView")).status_code == 200
+
+    def test_but_may_not_record_a_decision(self, client):
+        """Reading is theirs; recording is HR's until somebody says otherwise -
+        ADR-0012. 403 and not 404: the wrong kind of access, not a hidden row."""
+        probation = self._probation()
+        person = PersonFactory(user=UserFactory(role=roles.TEAM_LEAD))
+        client.force_login(person.user)
+
+        response = client.get(reverse("lifecycle.RecordDecisionView", args=[probation.pk]))
+
+        assert response.status_code == 403
+
+    def test_nor_start_one(self, client):
+        probation = self._probation()
+        person = PersonFactory(user=UserFactory(role=roles.TEAM_LEAD))
+        client.force_login(person.user)
+
+        response = client.get(reverse("lifecycle.StartProbationView", args=[probation.employment_id]))
+
+        assert response.status_code == 403
+
+    def test_hr_may_do_both(self, client):
+        probation = self._probation()
+        self._hr(client)
+
+        assert client.get(reverse("lifecycle.RecordDecisionView", args=[probation.pk])).status_code == 200
+        assert client.get(reverse("lifecycle.ProbationDetailView", args=[probation.pk])).status_code == 200
+
+    def test_a_probation_out_of_scope_is_404_and_not_403(self, client):
+        probation = self._probation()
+        self._hr(client)
+
+        with mock.patch.object(Person.objects, "visible_to", return_value=Person.objects.none()):
+            response = client.get(reverse("lifecycle.ProbationDetailView", args=[probation.pk]))
+
+        assert response.status_code == 404
+
+    def test_and_is_not_listed(self, client):
+        self._probation()
+        self._hr(client)
+
+        with mock.patch.object(Person.objects, "visible_to", return_value=Person.objects.none()):
+            response = client.get(reverse("lifecycle.ProbationListView"))
+
+        assert response.context["overdue"] == []
+        assert response.context["running"] == []
+        assert list(response.context["unissued"]) == []
+
+    def test_and_a_decision_cannot_be_recorded_against_it(self, client):
+        from peopleos.apps.lifecycle.models import ProbationDecision
+
+        probation = self._probation()
+        self._hr(client)
+
+        with mock.patch.object(Person.objects, "visible_to", return_value=Person.objects.none()):
+            response = client.post(
+                reverse("lifecycle.RecordDecisionView", args=[probation.pk]),
+                {"outcome": "CONFIRMED", "reason": "Met all of it."},
+            )
+
+        assert response.status_code == 404
+        assert not ProbationDecision.objects.exists()
+
+    def test_a_standard_cannot_be_added_to_one_out_of_scope(self, client):
+        from peopleos.apps.lifecycle.models import ProbationStandard
+
+        probation = self._probation()
+        self._hr(client)
+        before = ProbationStandard.objects.count()
+
+        with mock.patch.object(Person.objects, "visible_to", return_value=Person.objects.none()):
+            response = client.post(
+                reverse("lifecycle.AddStandardView", args=[probation.pk]), {"description": "Something new"}
+            )
+
+        assert response.status_code == 404
+        assert ProbationStandard.objects.count() == before
+
+    def test_a_probation_cannot_be_started_on_an_employment_out_of_scope(self, client):
+        from peopleos.apps.lifecycle.models import Probation
+        from peopleos.apps.people.factories import EmploymentFactory
+
+        employment = EmploymentFactory(person=PersonFactory(), start_date=dt.date(2026, 3, 2), end_date=None)
+        self._hr(client)
+
+        with mock.patch.object(Person.objects, "visible_to", return_value=Person.objects.none()):
+            response = client.post(
+                reverse("lifecycle.StartProbationView", args=[employment.pk]),
+                {"ends_on": "2026-09-02", "standards": "Close the month-end"},
+            )
+
+        assert response.status_code == 404
+        assert not Probation.objects.filter(employment=employment).exists()
+
+    def test_a_letter_cannot_be_filed_against_another_probations_decision(self, client):
+        """The decision is resolved through the probation in the URL, so a
+        decision id borrowed from elsewhere finds nothing."""
+        from peopleos.apps.lifecycle import probation as probation_rules
+
+        mine = self._probation()
+        theirs = self._probation()
+        user = self._hr(client)
+        decision = probation_rules.decide(
+            probation=theirs, outcome="CONFIRMED", by=user.person, reason="Met all of it."
+        )
+
+        response = client.get(reverse("lifecycle.AttachLetterView", args=[mine.pk, decision.pk]))
+
+        assert response.status_code == 404

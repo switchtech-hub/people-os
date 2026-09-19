@@ -17,12 +17,15 @@ from django.db.models import QuerySet
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.utils import timezone
+from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
-from django.views.generic import DetailView, ListView, TemplateView, View
+from django.views.generic import DetailView, FormView, ListView, TemplateView, View
 
+from peopleos.apps.lifecycle import probation as probation_rules
 from peopleos.apps.lifecycle import services
 from peopleos.apps.lifecycle.choices import LifecycleEvent
-from peopleos.apps.lifecycle.models import Checklist, ChecklistItem
+from peopleos.apps.lifecycle.forms import AddStandardForm, DecisionForm, LetterForm, StartProbationForm
+from peopleos.apps.lifecycle.models import Checklist, ChecklistItem, Probation, ProbationDecision
 
 
 class MyTasksView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
@@ -230,3 +233,238 @@ class SkipItemView(LoginRequiredMixin, PermissionRequiredMixin, ItemActionMixin,
         else:
             messages.success(request, _("Recorded as not needed."))
         return redirect(request.POST.get("next") or "lifecycle.MyTasksView")
+
+
+class ProbationScopedMixin:
+    """Resolve a probation through who may see it, never through the model.
+
+    404 and not 403 for one out of scope: a 403 would confirm that person is on
+    probation, which is the fact being protected.
+    """
+
+    def get_probation(self) -> Probation:
+        return get_object_or_404(
+            Probation.objects.visible_to(self.request.user).select_related(  # type: ignore[attr-defined]
+                "employment__person", "employment__employer"
+            ),
+            pk=self.kwargs["pk"],  # type: ignore[attr-defined]
+        )
+
+
+class ProbationListView(LoginRequiredMixin, PermissionRequiredMixin, TemplateView):
+    """Probations, worst first.
+
+    Three lists in one page, in the order somebody should act on them. Overdue
+    leads because a probation that reached its end with nothing recorded is a
+    failure rather than a pending item, and it does not age off: one nobody
+    decided in March is still undecided in September.
+
+    Decided-but-never-issued is its own list rather than a column. By every
+    other measure those look finished - the probation is closed - and a
+    confirmation nobody was told about is not a confirmation.
+    """
+
+    template_name = "lifecycle/probations.html"
+    permission_required = "lifecycle.view_probation"
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        today = timezone.localdate()
+        visible = (
+            Probation.objects.visible_to(self.request.user)
+            .undecided()
+            .select_related("employment__person", "employment__employer")
+        )
+        context["overdue"] = [
+            {"probation": p, "days": probation_rules.days_overdue(p, today)} for p in visible.filter(ends_on__lt=today)
+        ]
+        context["running"] = list(visible.filter(ends_on__gte=today))
+        context["unissued"] = list(probation_rules.awaiting_a_letter(visible_to=self.request.user))
+        context["today"] = today
+        return context
+
+
+class ProbationDetailView(LoginRequiredMixin, PermissionRequiredMixin, ProbationScopedMixin, TemplateView):
+    """One probation: what they were told, when, and what was decided."""
+
+    template_name = "lifecycle/probation_detail.html"
+    permission_required = "lifecycle.view_probation"
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        probation = self.get_probation()
+        today = timezone.localdate()
+        context["probation"] = probation
+        standards = list(probation.standards.all())
+        # One baseline for the page rather than a lookup per row.
+        baseline = min((s.recorded_on for s in standards), default=probation.started_on)
+        context["standards"] = [{"standard": s, "added_late": s.was_added_after(baseline)} for s in standards]
+        context["decisions"] = list(probation.decisions.select_related("decided_by", "letter"))
+        context["is_overdue"] = probation_rules.is_overdue(probation, today)
+        context["days_overdue"] = probation_rules.days_overdue(probation, today)
+        context["may_be_extended"] = probation_rules.may_be_extended(probation)
+        context["final"] = probation_rules.final_decision(probation)
+        context["today"] = today
+        return context
+
+
+class StartProbationView(LoginRequiredMixin, PermissionRequiredMixin, FormView):
+    """Put somebody on probation, with the standards, in one action."""
+
+    template_name = "lifecycle/probation_form.html"
+    permission_required = "lifecycle.add_probation"
+    form_class = StartProbationForm
+    heading = _("Start a probation")
+
+    @cached_property
+    def employment(self):
+        """Resolved lazily, so ``PermissionRequiredMixin`` has already run.
+
+        Order matters here. Looking the row up in ``dispatch`` would hand a team
+        lead a 404 for somebody out of their scope when the honest answer is
+        403: they may not start a probation for anybody, whoever it is. Kind of
+        access first, then which row.
+        """
+        from peopleos.apps.people.models import Employment, Person
+
+        return get_object_or_404(
+            Employment.objects.select_related("person"),
+            pk=self.kwargs["pk"],
+            person__in=Person.objects.visible_to(self.request.user),
+        )
+
+    def get_initial(self) -> dict[str, Any]:
+        return {"ends_on": self.employment.probation_end_date}
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        context["heading"] = self.heading
+        context["person"] = self.employment.person
+        return context
+
+    def form_valid(self, form):  # type: ignore[no-untyped-def]
+        try:
+            probation = probation_rules.start_probation(
+                employment=self.employment,
+                ends_on=form.cleaned_data["ends_on"],
+                standards=form.cleaned_data["standards"],
+                contract_allows_extension=form.cleaned_data["contract_allows_extension"],
+            )
+        except ValidationError as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        messages.success(self.request, _("Probation recorded, with what they are assessed against."))
+        return redirect("lifecycle.ProbationDetailView", pk=probation.pk)
+
+
+class AddStandardView(LoginRequiredMixin, PermissionRequiredMixin, ProbationScopedMixin, FormView):
+    """Something genuinely new in month two. Dated, and shown as dated."""
+
+    template_name = "lifecycle/probation_form.html"
+    permission_required = "lifecycle.add_probationstandard"
+    form_class = AddStandardForm
+    heading = _("Add a standard")
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        probation = self.get_probation()
+        context["heading"] = self.heading
+        context["person"] = probation.employment.person
+        return context
+
+    def form_valid(self, form):  # type: ignore[no-untyped-def]
+        probation = self.get_probation()
+        try:
+            probation_rules.record_standard(probation=probation, description=form.cleaned_data["description"])
+        except ValidationError as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        messages.success(self.request, _("Recorded, with today's date against it."))
+        return redirect("lifecycle.ProbationDetailView", pk=probation.pk)
+
+
+class RecordDecisionView(LoginRequiredMixin, PermissionRequiredMixin, ProbationScopedMixin, FormView):
+    """The decision. Recordable on the day it is made; the letter follows."""
+
+    template_name = "lifecycle/probation_form.html"
+    permission_required = "lifecycle.add_probationdecision"
+    form_class = DecisionForm
+    heading = _("Record the decision")
+
+    def get_form_kwargs(self) -> dict[str, Any]:
+        kwargs = super().get_form_kwargs()
+        kwargs["probation"] = self.get_probation()
+        return kwargs
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        probation = self.get_probation()
+        context["heading"] = self.heading
+        context["person"] = probation.employment.person
+        return context
+
+    def form_valid(self, form):  # type: ignore[no-untyped-def]
+        probation = self.get_probation()
+        try:
+            probation_rules.decide(
+                probation=probation,
+                outcome=form.cleaned_data["outcome"],
+                by=getattr(self.request.user, "person", None),
+                reason=form.cleaned_data["reason"],
+                extended_to=form.cleaned_data.get("extended_to"),
+            )
+        except ValidationError as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        messages.success(self.request, _("Decision recorded. File the letter against it once it is signed."))
+        return redirect("lifecycle.ProbationDetailView", pk=probation.pk)
+
+
+class AttachLetterView(LoginRequiredMixin, PermissionRequiredMixin, ProbationScopedMixin, FormView):
+    """File the letter the person was actually given.
+
+    The document goes into the vault through the ordinary upload service, so it
+    gets the same checks, the same checksum and the same access rules as every
+    other document. It is not a special copy kept somewhere else.
+    """
+
+    template_name = "lifecycle/probation_form.html"
+    permission_required = "documents.add_document"
+    form_class = LetterForm
+    heading = _("File the letter")
+
+    def get_decision(self) -> "ProbationDecision":
+        return get_object_or_404(
+            ProbationDecision.objects.select_related("probation__employment__person"),
+            pk=self.kwargs["decision_pk"],
+            probation=self.get_probation(),
+        )
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        # Resolved on the way in, not only on submit. Without this a decision id
+        # borrowed from somebody else's probation renders a page that looks like
+        # it will work, and only refuses once a file has been uploaded to it.
+        context["decision"] = self.get_decision()
+        context["heading"] = self.heading
+        context["person"] = self.get_probation().employment.person
+        return context
+
+    def form_valid(self, form):  # type: ignore[no-untyped-def]
+        from peopleos.apps.documents import services as document_services
+
+        decision = self.get_decision()
+        try:
+            document = document_services.file_document(
+                person=decision.probation.employment.person,
+                document_type=form.cleaned_data["document_type"],
+                upload=form.cleaned_data["file"],
+                uploaded_by=self.request.user,
+                issued_on=form.cleaned_data.get("issued_on") or decision.decided_on,
+            )
+            probation_rules.attach_letter(decision=decision, document=document)
+        except ValidationError as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        messages.success(self.request, _("Letter filed. The decision is issued."))
+        return redirect("lifecycle.ProbationDetailView", pk=decision.probation_id)

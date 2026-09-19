@@ -1,0 +1,85 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{{ probation.employment.person.display_name }} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "Probation" %}: {{ probation.employment.person.display_name }}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4 mb-3">
+    <p class="mb-0 small">
+      {% blocktrans trimmed with start=probation.started_on|date:"j M Y" end=probation.ends_on|date:"j M Y" %}
+        {{ start }} to {{ end }}.
+      {% endblocktrans %}
+      {% if is_overdue %}
+        <span class="badge text-bg-warning ms-1">
+          {% blocktrans trimmed count days=days_overdue %}{{ days }} day overdue{% plural %}{{ days }} days overdue{% endblocktrans %}
+        </span>
+      {% endif %}
+      {% if final %}
+        <span class="badge text-bg-success ms-1">{{ final.get_outcome_display }}</span>
+        {% if not final.letter_id %}
+          <span class="badge text-bg-light ms-1">{% trans "letter not filed" %}</span>
+        {% endif %}
+      {% endif %}
+      {% if not may_be_extended %}
+        <br><span class="text-muted">{% trans "The contract does not provide for an extension, so extension is not offered." %}</span>
+      {% endif %}
+    </p>
+  </div>
+
+  <div class="card bg-white p-4 mb-3">
+    <div class="d-flex justify-content-between align-items-start mb-2">
+      <h2 class="h6 mb-0">{% trans "Assessed against" %}</h2>
+      {% if not probation.closed_at and perms.lifecycle.add_probationstandard %}
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'lifecycle.AddStandardView' probation.pk %}">{% trans "Add one" %}</a>
+      {% endif %}
+    </div>
+    <ul class="list-unstyled mb-0">
+      {% for row in standards %}
+        <li class="mb-2">
+          {{ row.standard.description }}
+          <span class="text-muted small">
+            &middot; {% trans "recorded" %} {{ row.standard.recorded_on|date:"j M Y" }}
+            {% if row.added_late %}
+              <span class="badge text-bg-light ms-1">{% trans "added later than the rest" %}</span>
+            {% endif %}
+          </span>
+        </li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  <div class="card bg-white p-4">
+    <div class="d-flex justify-content-between align-items-start mb-2">
+      <h2 class="h6 mb-0">{% trans "Decisions" %}</h2>
+      {% if not probation.closed_at and perms.lifecycle.add_probationdecision %}
+        <a class="btn btn-sm btn-primary" href="{% url 'lifecycle.RecordDecisionView' probation.pk %}">{% trans "Record the decision" %}</a>
+      {% endif %}
+    </div>
+    {% if decisions %}
+      <ul class="list-unstyled mb-0">
+        {% for decision in decisions %}
+          <li class="mb-3">
+            <strong>{{ decision.get_outcome_display }}</strong>
+            <span class="text-muted small">
+              &middot; {{ decision.decided_on|date:"j M Y" }} &middot; {{ decision.decided_by.display_name }}
+            </span>
+            {% if decision.extended_to %}
+              <br><span class="small">{% blocktrans trimmed with date=decision.extended_to|date:"j M Y" %}Now runs to {{ date }}.{% endblocktrans %}</span>
+            {% endif %}
+            <br><span class="small">{{ decision.reason|linebreaksbr }}</span>
+            <br>
+            {% if decision.letter_id %}
+              <a class="small" href="{% url 'documents.DocumentDownloadView' decision.letter_id %}">{% trans "The letter" %}</a>
+            {% elif perms.documents.add_document %}
+              <span class="text-muted small">{% trans "No letter filed, so this has not been issued." %}</span>
+              <a class="small ms-1" href="{% url 'lifecycle.AttachLetterView' probation.pk decision.pk %}">{% trans "File it" %}</a>
+            {% else %}
+              <span class="text-muted small">{% trans "No letter filed, so this has not been issued." %}</span>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "Nothing decided yet." %}</p>
+    {% endif %}
+  </div>
+{% endblock %}

@@ -80,6 +80,10 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "lifecycle.view_checklist",
         "lifecycle.view_checklistitem",
         "lifecycle.change_checklistitem",
+        # A probation decision is the line manager's to make, and the expiry
+        # alerts already write to them. Reading it is theirs; recording the
+        # decision is HR's until somebody says otherwise - see ADR-0012.
+        "lifecycle.view_probation",
         "core.view_department",
         "core.view_location",
         # Name, role and department for their own team. Deliberately no contact,
@@ -146,6 +150,15 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "lifecycle.view_tasktemplate",
         "lifecycle.add_checklist",
         "lifecycle.change_checklist",
+        # Probation. Recording a decision is add_probationdecision; there is no
+        # change or delete of one, because an append-only record is the point.
+        "lifecycle.view_probation",
+        "lifecycle.add_probation",
+        "lifecycle.change_probation",
+        "lifecycle.add_probationstandard",
+        "lifecycle.view_probationstandard",
+        "lifecycle.add_probationdecision",
+        "lifecycle.view_probationdecision",
         "leave.add_approvaldelegation",
         "people.view_employment",
         "people.add_employment",

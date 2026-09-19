@@ -12,6 +12,32 @@ urlpatterns = [
         name="lifecycle.StartOnboardingView",
     ),
     path("checklists/<uuid:pk>/", views.ChecklistDetailView.as_view(), name="lifecycle.ChecklistDetailView"),
+    path("probation/", views.ProbationListView.as_view(), name="lifecycle.ProbationListView"),
+    path(
+        "probation/start/<uuid:pk>/",
+        views.StartProbationView.as_view(),
+        name="lifecycle.StartProbationView",
+    ),
+    path(
+        "probation/<uuid:pk>/",
+        views.ProbationDetailView.as_view(),
+        name="lifecycle.ProbationDetailView",
+    ),
+    path(
+        "probation/<uuid:pk>/standards/add/",
+        views.AddStandardView.as_view(),
+        name="lifecycle.AddStandardView",
+    ),
+    path(
+        "probation/<uuid:pk>/decide/",
+        views.RecordDecisionView.as_view(),
+        name="lifecycle.RecordDecisionView",
+    ),
+    path(
+        "probation/<uuid:pk>/decision/<uuid:decision_pk>/letter/",
+        views.AttachLetterView.as_view(),
+        name="lifecycle.AttachLetterView",
+    ),
     path("items/<uuid:pk>/done/", views.CompleteItemView.as_view(), name="lifecycle.CompleteItemView"),
     path("items/<uuid:pk>/skip/", views.SkipItemView.as_view(), name="lifecycle.SkipItemView"),
 ]

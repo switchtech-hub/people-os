@@ -1188,7 +1188,8 @@ probation has been held unlawful. Practically:
   system should say so rather than offering it as a third button.
 - **Whether silence confirms or silence extends is not ours to choose.** Build
   the rule in one place, named, so that whichever answer comes back is a change
-  to that function and to its tests.
+  to that function and to its tests. See ADR-0012 and
+  `lifecycle/probation.py::outcome_of_silence`.
 - Standards recorded *at the start* are the whole point. A standard produced
   after somebody has failed it is not a standard, and the court will say so.
 

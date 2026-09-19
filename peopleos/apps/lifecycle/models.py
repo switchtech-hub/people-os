@@ -24,7 +24,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from peopleos.apps.lifecycle.choices import Assignee, ItemAction, ItemStatus, LifecycleEvent
+from peopleos.apps.lifecycle.choices import Assignee, ItemAction, ItemStatus, LifecycleEvent, ProbationOutcome
 from peopleos.lib.models import ProjectBaseModel
 
 
@@ -283,3 +283,189 @@ class ChecklistItem(ProjectBaseModel):
             raise ValidationError(
                 {"note": _("Say why it was not needed. A step waved through without a reason is a gap.")}
             )
+
+
+class ProbationQuerySet(models.QuerySet):
+    def undecided(self) -> "ProbationQuerySet":
+        """Still running, or finished and never decided. The same queryset,
+        because from the record's point of view they are the same state."""
+        return self.filter(closed_at__isnull=True)
+
+    def overdue(self, on: dt.date) -> "ProbationQuerySet":
+        """Past their end with nothing recorded.
+
+        A failure, not a pending item - see ``lifecycle/probation.py``. These do
+        not age out of the list. A probation nobody decided on in March is still
+        undecided in September, and a page that stops showing it has made the
+        problem invisible rather than solved.
+        """
+        return self.undecided().filter(ends_on__lt=on)
+
+    def visible_to(self, user) -> "ProbationQuerySet":
+        from peopleos.apps.people.models import Person
+
+        if user is None or not user.is_authenticated or not user.is_active:
+            return self.none()
+        if user.is_superuser:
+            return self.all()
+        return self.filter(employment__person__in=Person.objects.visible_to(user))
+
+
+class Probation(ProjectBaseModel):
+    """One probation period, and everything recorded against it.
+
+    Separate from ``Employment`` rather than four more columns on it, because
+    what matters here is not the dates but the paper: what somebody was told
+    they would be assessed against, when they were told it, and what was decided.
+    Those are records with their own authors and their own moments, and columns
+    on a row that HR edits have neither.
+    """
+
+    employment = models.OneToOneField(
+        "people.Employment",
+        on_delete=models.PROTECT,
+        related_name="probation",
+        verbose_name=_("employment"),
+    )
+    started_on = models.DateField(verbose_name=_("from"))
+    ends_on = models.DateField(
+        verbose_name=_("ends"),
+        help_text=_("Moves only by a recorded extension. ``Employment.probation_end_date`` keeps the original."),
+    )
+    contract_allows_extension = models.BooleanField(
+        default=False,
+        verbose_name=_("the contract provides for an extension"),
+        help_text=_(
+            "Extending a probation without a contractual basis has been held unlawful. "
+            "Leave this off unless the contract actually says so, and the system will "
+            "not offer extension as an option."
+        ),
+    )
+    closed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name=_("decided"),
+        help_text=_("Set by a confirmation or a non-confirmation. An extension leaves it open."),
+    )
+
+    immutable_fields = ("employment", "started_on")
+
+    objects = ProbationQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = _("probation")
+        verbose_name_plural = _("probations")
+        ordering = ["ends_on"]
+        indexes = [models.Index(fields=["closed_at", "ends_on"], name="probation_open_idx")]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(ends_on__gt=models.F("started_on")), name="probation_ends_after_it_starts"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        """No name: this reaches logs, and "probation for Ada" says more than a
+        log line should."""
+        return f"probation to {self.ends_on}"
+
+    def can_be_deleted(self) -> bool:
+        return False
+
+
+class ProbationStandard(ProjectBaseModel):
+    """One thing somebody is being assessed against.
+
+    Added, never edited. A standard that can be rewritten in August is not
+    evidence of what somebody was told in February, and a standard produced
+    after somebody has failed it is not a standard at all - which is why
+    ``recorded_on`` is kept and shown rather than assumed to be the start date.
+    """
+
+    probation = models.ForeignKey(
+        Probation, on_delete=models.CASCADE, related_name="standards", verbose_name=_("probation")
+    )
+    description = models.CharField(max_length=255, verbose_name=_("assessed against"))
+    recorded_on = models.DateField(verbose_name=_("recorded"))
+
+    immutable_fields = ("probation", "description", "recorded_on")
+
+    class Meta:
+        verbose_name = _("probation standard")
+        verbose_name_plural = _("probation standards")
+        ordering = ["recorded_on", "created_date"]
+
+    def __str__(self) -> str:
+        return self.description
+
+    def can_be_deleted(self) -> bool:
+        return False
+
+    def was_added_after(self, baseline: dt.date) -> bool:
+        """Recorded later than the ones written down with it.
+
+        The baseline is the day the first standards were recorded, not the day
+        the person started. A probation written up a fortnight after somebody
+        joined is ordinary and would otherwise flag every standard on it, which
+        is how a badge stops meaning anything. What is worth seeing is a
+        standard that appeared after the others - one turning up the week of the
+        decision is a different thing from one written at the start.
+
+        Shown rather than prevented. Whether it is fair is for whoever reads the
+        record to weigh, and they cannot weigh what they cannot see.
+        """
+        return self.recorded_on > baseline
+
+
+class ProbationDecision(ProjectBaseModel):
+    """What was decided, by whom, and on what basis.
+
+    Append-only. An extension is a decision in its own right and is followed by
+    another, so a probation can carry several - in the order they were made.
+    """
+
+    probation = models.ForeignKey(
+        Probation, on_delete=models.PROTECT, related_name="decisions", verbose_name=_("probation")
+    )
+    outcome = models.CharField(max_length=20, choices=ProbationOutcome.choices, verbose_name=_("outcome"))
+    decided_on = models.DateField(verbose_name=_("decided on"))
+    decided_by = models.ForeignKey(
+        "people.Person",
+        on_delete=models.PROTECT,
+        related_name="probation_decisions",
+        verbose_name=_("decided by"),
+    )
+    reason = models.TextField(
+        verbose_name=_("reason"),
+        help_text=_("What this is based on. A decision with no recorded reason cannot be defended."),
+    )
+    extended_to = models.DateField(null=True, blank=True, verbose_name=_("extended to"))
+    letter = models.OneToOneField(
+        "documents.Document",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="probation_decision",
+        verbose_name=_("letter"),
+        help_text=_("The letter the person was actually given. Until it is filed, the decision is not issued."),
+    )
+
+    immutable_fields = ("probation", "outcome", "decided_on", "decided_by", "extended_to")
+
+    class Meta:
+        verbose_name = _("probation decision")
+        verbose_name_plural = _("probation decisions")
+        ordering = ["decided_on", "created_date"]
+
+    def __str__(self) -> str:
+        return self.get_outcome_display()
+
+    def can_be_deleted(self) -> bool:
+        return False
+
+    def is_issued(self) -> bool:
+        """Whether the person has actually been given it.
+
+        Deciding and telling somebody are two events. Treating them as one is
+        how somebody finds out in March about a decision made in January.
+        """
+        return self.letter_id is not None

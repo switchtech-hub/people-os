@@ -8,6 +8,7 @@ class LifecycleEvent(models.TextChoices):
     """What a template is a list of steps for."""
 
     JOINING = "JOINING", _("somebody joining")
+    CONFIRMATION = "CONFIRMATION", _("a probation being decided")
     LEAVING = "LEAVING", _("somebody leaving")
     ROLE_CHANGE = "ROLE_CHANGE", _("a change of role")
 
@@ -46,3 +47,16 @@ class ItemAction(models.TextChoices):
 
     NONE = "NONE", _("nothing; it is ticked when done")
     ISSUE_LOGIN = "ISSUE_LOGIN", _("an account for them to sign in with")
+
+
+class ProbationOutcome(models.TextChoices):
+    """How a probation ended.
+
+    There is no "passed by default". A probation that reached its end with
+    nothing recorded has no outcome here, which is the whole point: the absence
+    is the thing that has to be visible.
+    """
+
+    CONFIRMED = "CONFIRMED", _("confirmed in post")
+    NOT_CONFIRMED = "NOT_CONFIRMED", _("not confirmed")
+    EXTENDED = "EXTENDED", _("extended")

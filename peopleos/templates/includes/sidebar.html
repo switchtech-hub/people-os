@@ -29,6 +29,9 @@
       <a href="{% url 'lifecycle.OnboardingView' %}" class="{% if request.resolver_match.url_name == 'lifecycle.OnboardingView' %}active{% endif %}">{% trans "Onboarding" %}</a>
       <a href="{% url 'lifecycle.ChecklistListView' %}" class="{% if request.resolver_match.url_name == 'lifecycle.ChecklistListView' %}active{% endif %}">{% trans "Checklists" %}</a>
     {% endif %}
+    {% if perms.lifecycle.view_probation %}
+      <a href="{% url 'lifecycle.ProbationListView' %}" class="{% if request.resolver_match.url_name == 'lifecycle.ProbationListView' %}active{% endif %}">{% trans "Probation" %}</a>
+    {% endif %}
     {% if perms.leave.view_leaveledgerentry and request.user.has_staff_record %}
       <a href="{% url 'leave.MyBalanceView' %}" class="{% if request.resolver_match.url_name == 'leave.MyBalanceView' %}active{% endif %}">{% trans "My balance" %}</a>
     {% endif %}

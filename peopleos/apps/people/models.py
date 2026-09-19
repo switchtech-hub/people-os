@@ -312,7 +312,11 @@ class Employment(ProjectBaseModel):
         null=True,
         blank=True,
         verbose_name=_("probation ends"),
-        help_text=_("A decision must be recorded before this date. It cannot be extended."),
+        help_text=_(
+            "What was agreed at the start, and it stays that. Where a contract provides "
+            "for an extension the live date moves on Probation.ends_on instead, so this "
+            "keeps saying what the person was originally told."
+        ),
     )
     notice_period_days = models.PositiveIntegerField(default=0, verbose_name=_("notice period (days)"))
 
