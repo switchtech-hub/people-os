@@ -50,3 +50,4 @@ class ExpiryKind(models.TextChoices):
     DOCUMENT = "DOCUMENT", _("a document expiring")
     CONTRACT_END = "CONTRACT_END", _("a fixed-term contract ending")
     PROBATION_END = "PROBATION_END", _("a probation period ending")
+    STATUTORY_FILING = "STATUTORY_FILING", _("a statutory filing falling due")

@@ -21,9 +21,15 @@ from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import DetailView, FormView, TemplateView, View
 
-from peopleos.apps.compliance import services
-from peopleos.apps.compliance.forms import PolicyForm, PublishVersionForm, RecordOnBehalfForm
-from peopleos.apps.compliance.models import Policy, PolicyVersion
+from peopleos.apps.compliance import register, services
+from peopleos.apps.compliance.forms import (
+    AttachReceiptForm,
+    PolicyForm,
+    PublishVersionForm,
+    RecordFilingForm,
+    RecordOnBehalfForm,
+)
+from peopleos.apps.compliance.models import ObligationInstance, Policy, PolicyVersion
 
 
 class PolicyLibraryView(LoginRequiredMixin, PermissionRequiredMixin, TemplateView):
@@ -251,3 +257,104 @@ class RecordOnBehalfView(LoginRequiredMixin, PermissionRequiredMixin, FormView):
             return self.form_invalid(form)
         messages.success(self.request, _("Recorded, and marked as entered on their behalf rather than by them."))
         return redirect("compliance.AcknowledgementReportView")
+
+
+class StatutoryRegisterView(LoginRequiredMixin, PermissionRequiredMixin, TemplateView):
+    """What the Group owes each regulator, per entity.
+
+    Overdue leads and never ages off. One nobody filed in March is still unfiled
+    in September, and a page that stops showing it has hidden the problem rather
+    than solved it.
+    """
+
+    template_name = "compliance/register.html"
+    permission_required = "compliance.view_obligationinstance"
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        context.update(register.register_rows(visible_to=self.request.user))
+        return context
+
+
+class FilingScopedMixin:
+    """Resolve a filing through the entity that owes it."""
+
+    @cached_property
+    def filing(self) -> ObligationInstance:
+        return get_object_or_404(
+            ObligationInstance.objects.visible_to(self.request.user).select_related(  # type: ignore[attr-defined]
+                "obligation", "entity"
+            ),
+            pk=self.kwargs["pk"],  # type: ignore[attr-defined]
+        )
+
+
+class RecordFilingView(LoginRequiredMixin, PermissionRequiredMixin, FilingScopedMixin, FormView):
+    template_name = "compliance/policy_form.html"
+    permission_required = "compliance.change_obligationinstance"
+    form_class = RecordFilingForm
+    heading = _("Record a filing")
+
+    def get_initial(self) -> dict[str, Any]:
+        return {"filed_on": timezone.localdate()}
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        context["heading"] = f"{self.heading}: {self.filing}"
+        return context
+
+    def form_valid(self, form):  # type: ignore[no-untyped-def]
+        try:
+            register.record_filing(
+                instance=self.filing,
+                filed_on=form.cleaned_data["filed_on"],
+                reference=form.cleaned_data["reference"],
+                receipt=form.cleaned_data.get("receipt"),
+                note=form.cleaned_data["note"],
+            )
+        except ValidationError as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        messages.success(self.request, _("Recorded."))
+        return redirect("compliance.StatutoryRegisterView")
+
+
+class AttachReceiptView(LoginRequiredMixin, PermissionRequiredMixin, FilingScopedMixin, FormView):
+    """File the receipt against a filing already recorded."""
+
+    template_name = "compliance/policy_form.html"
+    permission_required = "compliance.change_obligationinstance"
+    form_class = AttachReceiptForm
+    heading = _("File the receipt")
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        context["heading"] = f"{self.heading}: {self.filing}"
+        return context
+
+    def form_valid(self, form):  # type: ignore[no-untyped-def]
+        try:
+            register.attach_receipt(instance=self.filing, receipt=form.cleaned_data["receipt"])
+        except ValidationError as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        messages.success(self.request, _("Filed. The record now has the evidence behind it."))
+        return redirect("compliance.StatutoryRegisterView")
+
+
+class ReceiptDownloadView(LoginRequiredMixin, PermissionRequiredMixin, FilingScopedMixin, View):
+    """Hand over the receipt. An attachment, like everything else uploaded."""
+
+    permission_required = "compliance.view_obligationinstance"
+
+    def get(self, request, *args: Any, **kwargs: Any) -> HttpResponse:
+        if not self.filing.is_evidenced:
+            raise Http404("No receipt filed against that.")
+        response = FileResponse(
+            self.filing.receipt.open("rb"),
+            as_attachment=True,
+            filename=self.filing.receipt_filename or "receipt",
+            content_type=self.filing.receipt_content_type,
+        )
+        response["X-Content-Type-Options"] = "nosniff"
+        return response

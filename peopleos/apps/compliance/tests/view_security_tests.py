@@ -20,9 +20,9 @@ import pytest
 
 from peopleos.apps.accounts import roles
 from peopleos.apps.accounts.factories import UserFactory
-from peopleos.apps.compliance import services
-from peopleos.apps.compliance.factories import PolicyFactory
-from peopleos.apps.compliance.models import Policy, PolicyVersion
+from peopleos.apps.compliance import register, services
+from peopleos.apps.compliance.factories import ObligationInstanceFactory, PolicyFactory
+from peopleos.apps.compliance.models import ObligationInstance, Policy, PolicyVersion
 from peopleos.apps.people.factories import PersonFactory
 
 pytestmark = pytest.mark.django_db
@@ -322,3 +322,154 @@ class TestMyPoliciesView:
         response = client.get(reverse(self.URL))
 
         assert [a.person_id for a in response.context["done"]] == [mine.pk]
+
+
+# --- The statutory register -------------------------------------------------
+#
+# Scope here is the entity that owes the filing, not a person - there isn't one.
+# Somebody who may not see a company has no business reading what it has and has
+# not filed on time. These live in this file rather than one of their own
+# because the guardrail looks for exactly this name, and a security test the
+# guardrail cannot see is one that can quietly stop existing.
+
+
+def _receipt():
+    return SimpleUploadedFile("receipt.pdf", PDF, content_type="application/pdf")
+
+
+class TestReadingTheRegister:
+    URL = "compliance.StatutoryRegisterView"
+
+    def test_an_anonymous_visitor_is_sent_to_sign_in(self, client):
+        response = client.get(reverse(self.URL))
+
+        assert response.status_code == 302
+        assert "/accounts/login/" in response["Location"]
+
+    @pytest.mark.parametrize("role", [roles.EMPLOYEE, roles.TEAM_LEAD])
+    def test_staff_and_managers_may_not_read_it(self, client, role):
+        """What the Group has and has not remitted is not everybody's business.
+        403: the wrong kind of access, not a hidden page."""
+        _signed_in(client, role)
+
+        assert client.get(reverse(self.URL)).status_code == 403
+
+    @pytest.mark.parametrize("role", [roles.HR, roles.FINANCE, roles.EXECUTIVE_DIRECTOR])
+    def test_hr_finance_and_the_director_may(self, client, role):
+        _signed_in(client, role)
+
+        assert client.get(reverse(self.URL)).status_code == 200
+
+    def test_the_executive_director_reads_and_cannot_record_a_filing(self, client):
+        """Oversight without the ability to alter the record, the same shape
+        the role takes everywhere else."""
+        instance = ObligationInstanceFactory()
+        _signed_in(client, roles.EXECUTIVE_DIRECTOR)
+
+        assert client.get(reverse(self.URL)).status_code == 200
+        assert client.get(reverse("compliance.RecordFilingView", args=[instance.pk])).status_code == 403
+
+    @pytest.mark.parametrize("role", [roles.HR, roles.FINANCE])
+    def test_hr_and_finance_can_record_one(self, client, role):
+        instance = ObligationInstanceFactory()
+        _signed_in(client, role)
+
+        response = client.post(
+            reverse("compliance.RecordFilingView", args=[instance.pk]),
+            {"filed_on": "2026-09-08", "reference": "REF/1", "note": ""},
+        )
+
+        assert response.status_code == 302
+        instance.refresh_from_db()
+        assert instance.filed_on == dt.date(2026, 9, 8)
+
+
+class TestScopeIsTheOwingEntity:
+    def test_a_filing_of_an_entity_out_of_scope_is_not_listed(self, client):
+        ObligationInstanceFactory(due_on=dt.date(2026, 9, 10))
+        user = _signed_in(client, roles.HR)
+
+        with mock.patch.object(type(user), "accessible_entity_ids", return_value=frozenset()):
+            response = client.get(reverse("compliance.StatutoryRegisterView"))
+
+        assert response.context["overdue"] == []
+        assert response.context["coming"] == []
+        assert response.context["unevidenced"] == []
+
+    def test_and_cannot_be_recorded_as_filed(self, client):
+        instance = ObligationInstanceFactory()
+        user = _signed_in(client, roles.HR)
+
+        with mock.patch.object(type(user), "accessible_entity_ids", return_value=frozenset()):
+            response = client.post(
+                reverse("compliance.RecordFilingView", args=[instance.pk]),
+                {"filed_on": "2026-09-08", "reference": "", "note": ""},
+            )
+
+        assert response.status_code == 404
+        instance.refresh_from_db()
+        assert instance.filed_on is None
+
+    def test_nor_its_receipt_downloaded(self, client):
+        instance = ObligationInstanceFactory()
+        register.record_filing(instance=instance, filed_on=dt.date(2026, 9, 8), receipt=_receipt())
+        user = _signed_in(client, roles.HR)
+
+        with mock.patch.object(type(user), "accessible_entity_ids", return_value=frozenset()):
+            response = client.get(reverse("compliance.ReceiptDownloadView", args=[instance.pk]))
+
+        assert response.status_code == 404
+
+    def test_an_inactive_account_sees_nothing(self):
+        ObligationInstanceFactory()
+
+        assert ObligationInstance.objects.visible_to(UserFactory(is_active=False)).count() == 0
+
+    def test_an_anonymous_one_sees_nothing_either(self):
+        from django.contrib.auth.models import AnonymousUser
+
+        ObligationInstanceFactory()
+
+        assert ObligationInstance.objects.visible_to(AnonymousUser()).count() == 0
+
+    def test_a_superuser_sees_everything(self):
+        from peopleos.apps.accounts.factories import SuperUserFactory
+
+        ObligationInstanceFactory()
+
+        assert ObligationInstance.objects.visible_to(SuperUserFactory()).count() == 1
+
+
+class TestTheReceipt:
+    def test_it_comes_back_as_an_attachment_and_never_inline(self, client):
+        instance = ObligationInstanceFactory()
+        register.record_filing(instance=instance, filed_on=dt.date(2026, 9, 8), receipt=_receipt())
+        _signed_in(client, roles.HR)
+
+        response = client.get(reverse("compliance.ReceiptDownloadView", args=[instance.pk]))
+
+        assert response["Content-Disposition"].startswith("attachment")
+        assert response["X-Content-Type-Options"] == "nosniff"
+        assert b"".join(response.streaming_content) == PDF
+
+    def test_a_filing_with_no_receipt_has_nothing_to_download(self, client):
+        instance = ObligationInstanceFactory()
+        register.record_filing(instance=instance, filed_on=dt.date(2026, 9, 8))
+        _signed_in(client, roles.HR)
+
+        assert client.get(reverse("compliance.ReceiptDownloadView", args=[instance.pk])).status_code == 404
+
+    @pytest.mark.parametrize("role", [roles.EMPLOYEE, roles.TEAM_LEAD])
+    def test_staff_cannot_download_one(self, client, role):
+        instance = ObligationInstanceFactory()
+        register.record_filing(instance=instance, filed_on=dt.date(2026, 9, 8), receipt=_receipt())
+        _signed_in(client, role)
+
+        assert client.get(reverse("compliance.ReceiptDownloadView", args=[instance.pk])).status_code == 403
+
+    def test_attaching_one_needs_the_same_permission_as_recording_the_filing(self, client):
+        instance = ObligationInstanceFactory()
+        register.record_filing(instance=instance, filed_on=dt.date(2026, 9, 8))
+        _signed_in(client, roles.EXECUTIVE_DIRECTOR)
+
+        assert client.get(reverse("compliance.AttachReceiptView", args=[instance.pk])).status_code == 403

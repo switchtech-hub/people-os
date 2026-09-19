@@ -48,7 +48,7 @@ class TestWhatIsListed:
 
         listed = alerts.upcoming(today=today)
 
-        assert [d.person.display_name for d in listed] == ["Bola Example", "Ada Example", "Chidi Example"]
+        assert [d.about for d in listed] == ["Bola Example", "Ada Example", "Chidi Example"]
         assert [d.expires_on for d in listed] == [
             dt.date(2026, 6, 11),
             dt.date(2026, 7, 11),

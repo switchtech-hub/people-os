@@ -5,7 +5,8 @@ import datetime as dt
 import factory
 import factory.django
 
-from peopleos.apps.compliance.models import Policy, PolicyVersion
+from peopleos.apps.compliance.choices import Cadence, DeadlineRule
+from peopleos.apps.compliance.models import ObligationInstance, Policy, PolicyVersion, StatutoryObligation
 
 
 class PolicyFactory(factory.django.DjangoModelFactory):
@@ -33,3 +34,34 @@ class PolicyVersionFactory(factory.django.DjangoModelFactory):
     size_bytes = 10
     checksum = "0" * 64
     effective_from = dt.date(2026, 1, 1)
+
+
+def _last_day_of_month(day: dt.date) -> dt.date:
+    following = day.replace(day=28) + dt.timedelta(days=4)
+    return following.replace(day=1) - dt.timedelta(days=1)
+
+
+class StatutoryObligationFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = StatutoryObligation
+        django_get_or_create = ("name",)
+
+    name = factory.Sequence(lambda n: f"Filing {n}")
+    authority = "Some authority"
+    cadence = Cadence.MONTHLY
+    rule = DeadlineRule.DAY_OF_NEXT_MONTH
+    rule_value = 10
+    is_active = True
+
+
+class ObligationInstanceFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = ObligationInstance
+
+    obligation = factory.SubFactory(StatutoryObligationFactory)
+    entity = factory.SubFactory("peopleos.apps.core.factories.EntityFactory", is_legal_employer=True)
+    period_start = dt.date(2026, 8, 1)
+    # Derived, so that overriding the start alone cannot produce a period that
+    # ends before it begins - which the check constraint rightly refuses.
+    period_end = factory.LazyAttribute(lambda o: _last_day_of_month(o.period_start))
+    due_on = factory.LazyAttribute(lambda o: _last_day_of_month(o.period_start) + dt.timedelta(days=10))

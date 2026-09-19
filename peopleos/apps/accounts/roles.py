@@ -203,6 +203,12 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         # Distinct from add_acknowledgement. Writing down that a colleague
         # agreed to something is a different act from agreeing yourself.
         "compliance.record_acknowledgement_for_others",
+        # The statutory register. Finance files most of these and HR keeps the
+        # register; both need it, and who actually files each one per entity is
+        # still Victory's to say.
+        "compliance.view_statutoryobligation",
+        "compliance.view_obligationinstance",
+        "compliance.change_obligationinstance",
         "leave.add_approvaldelegation",
         "people.view_employment",
         "people.add_employment",
@@ -250,6 +256,10 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "compliance.view_policy",
         "compliance.view_acknowledgement",
         "compliance.add_acknowledgement",
+        # Remittances are Finance's business even while the register is HR's.
+        "compliance.view_statutoryobligation",
+        "compliance.view_obligationinstance",
+        "compliance.change_obligationinstance",
     ),
     EXECUTIVE_DIRECTOR: (
         "accounts.access_application",
@@ -271,6 +281,10 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "compliance.view_policy",
         "compliance.view_acknowledgement",
         "compliance.add_acknowledgement",
+        # Oversight, and nothing to change. The same shape the role takes
+        # everywhere else.
+        "compliance.view_statutoryobligation",
+        "compliance.view_obligationinstance",
     ),
 }
 

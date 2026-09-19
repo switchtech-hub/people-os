@@ -68,3 +68,38 @@ class RecordOnBehalfForm(BootstrapFormMixin, forms.Form):
         from peopleos.apps.people.models import Person
 
         self.fields["person"].queryset = Person.objects.visible_to(user)
+
+
+class RecordFilingForm(BootstrapFormMixin, forms.Form):
+    """Recording that a filing was made.
+
+    The receipt is optional here and the form says why. The deadline that
+    matters is the filing one, and making somebody find a scanner before they
+    can write down that they filed on the 10th is how the 10th gets missed.
+    """
+
+    filed_on = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"), label=_("filed on"))
+    reference = forms.CharField(
+        max_length=80, required=False, label=_("reference"), help_text=_("Whatever the receipt calls itself.")
+    )
+    receipt = forms.FileField(
+        required=False,
+        label=_("receipt"),
+        help_text=_("Optional now. Until it is here the filing shows as unevidenced, which is what it is."),
+    )
+    note = forms.CharField(max_length=255, required=False, label=_("note"))
+
+    def clean_receipt(self):  # type: ignore[no-untyped-def]
+        upload = self.cleaned_data.get("receipt")
+        if upload:
+            validate_upload(upload)
+        return upload
+
+
+class AttachReceiptForm(BootstrapFormMixin, forms.Form):
+    receipt = forms.FileField(label=_("receipt"))
+
+    def clean_receipt(self):  # type: ignore[no-untyped-def]
+        upload = self.cleaned_data["receipt"]
+        validate_upload(upload)
+        return upload

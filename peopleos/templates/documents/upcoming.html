@@ -25,7 +25,7 @@
           {% for deadline in deadlines %}
             <tr>
               <td class="text-nowrap">{{ deadline.expires_on|date:"j M Y" }}</td>
-              <td>{{ deadline.person.display_name }}</td>
+              <td>{{ deadline.about }}</td>
               <td>{{ deadline.label }}</td>
             </tr>
           {% endfor %}

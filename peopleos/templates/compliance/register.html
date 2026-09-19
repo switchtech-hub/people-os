@@ -1,0 +1,111 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Statutory register" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "Statutory register" %}{% endblock %}
+{% block content %}
+  {% if overdue %}
+    <div class="card bg-white p-4 mb-3 border-warning">
+      <h2 class="h6 mb-1">{% trans "Overdue" %}</h2>
+      <p class="text-muted small">
+        {% trans "Past the deadline and not filed. These do not come off this list until they are." %}
+      </p>
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th>{% trans "Filing" %}</th><th>{% trans "Entity" %}</th><th>{% trans "Period" %}</th>
+            <th>{% trans "Due" %}</th><th>{% trans "Who files it" %}</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in overdue %}
+            <tr>
+              <td>{{ row.filing.obligation.name }}<br><span class="text-muted small">{{ row.filing.obligation.authority }}</span></td>
+              <td>{{ row.filing.entity.code }}</td>
+              <td class="text-nowrap small">{{ row.filing.period_start|date:"M Y" }}</td>
+              <td class="text-nowrap">
+                {{ row.filing.due_on|date:"j M Y" }}
+                <span class="badge text-bg-warning ms-1">
+                  {% blocktrans trimmed count days=row.days %}{{ days }} day late{% plural %}{{ days }} days late{% endblocktrans %}
+                </span>
+              </td>
+              <td class="small">
+                {% if row.filing.owner %}{{ row.filing.owner.display_name }}
+                {% else %}<span class="text-muted">{% trans "nobody recorded" %}</span>{% endif %}
+              </td>
+              <td class="text-end">
+                {% if perms.compliance.change_obligationinstance %}
+                  <a href="{% url 'compliance.RecordFilingView' row.filing.pk %}">{% trans "Record it" %}</a>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+
+  {% if unevidenced %}
+    <div class="card bg-white p-4 mb-3">
+      <h2 class="h6 mb-1">{% trans "Filed, no receipt" %}</h2>
+      <p class="text-muted small">
+        {% trans "A filing marked done with nothing attached is a claim. By every other measure these look finished." %}
+      </p>
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr><th>{% trans "Filing" %}</th><th>{% trans "Entity" %}</th><th>{% trans "Filed" %}</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for filing in unevidenced %}
+            <tr>
+              <td>{{ filing.obligation.name }} <span class="text-muted small">&middot; {{ filing.period_start|date:"M Y" }}</span></td>
+              <td>{{ filing.entity.code }}</td>
+              <td class="text-nowrap">{{ filing.filed_on|date:"j M Y" }}</td>
+              <td class="text-end">
+                {% if perms.compliance.change_obligationinstance %}
+                  <a href="{% url 'compliance.AttachReceiptView' filing.pk %}">{% trans "File the receipt" %}</a>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+
+  <div class="card bg-white p-4">
+    <h2 class="h6 mb-3">{% trans "Coming up" %}</h2>
+    {% if coming %}
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th>{% trans "Filing" %}</th><th>{% trans "Entity" %}</th><th>{% trans "Period" %}</th>
+            <th>{% trans "Due" %}</th><th>{% trans "Who files it" %}</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for filing in coming %}
+            <tr>
+              <td>{{ filing.obligation.name }}</td>
+              <td>{{ filing.entity.code }}</td>
+              <td class="text-nowrap small">{{ filing.period_start|date:"M Y" }}</td>
+              <td class="text-nowrap">{{ filing.due_on|date:"j M Y" }}</td>
+              <td class="small">
+                {% if filing.owner %}{{ filing.owner.display_name }}
+                {% else %}<span class="text-muted">{% trans "nobody recorded" %}</span>{% endif %}
+              </td>
+              <td class="text-end">
+                {% if perms.compliance.change_obligationinstance %}
+                  <a href="{% url 'compliance.RecordFilingView' filing.pk %}">{% trans "Record it" %}</a>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="text-muted small mb-0">
+        {% trans "Nothing generated yet. Run generate_register, or ask a developer to." %}
+      </p>
+    {% endif %}
+  </div>
+{% endblock %}

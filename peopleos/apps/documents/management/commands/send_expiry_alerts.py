@@ -48,7 +48,7 @@ class Command(BaseCommand):
             for deadline, threshold in run.sent:
                 verb = "would warn" if options["dry_run"] else "warned"
                 write(
-                    f"  {verb}: {deadline.label} for {deadline.person.display_name}"
+                    f"  {verb}: {deadline.label} for {deadline.about}"
                     f" — {deadline.expires_on:%d %b %Y} ({threshold}-day threshold)"
                 )
             write("")

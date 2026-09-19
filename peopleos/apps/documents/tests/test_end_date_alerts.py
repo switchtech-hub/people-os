@@ -176,7 +176,7 @@ class TestAddingAKindChangesNoSendingCode:
                     subject=person,
                     kind=ExpiryKind.DOCUMENT,
                     expires_on=ENDS,
-                    person=person,
+                    about=person.display_name,
                     label="Something else entirely",
                     recipients=alerts.hr_recipients(),
                 )

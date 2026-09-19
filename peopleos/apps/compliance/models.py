@@ -22,8 +22,8 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from peopleos.apps.compliance.choices import AcknowledgementSource
-from peopleos.apps.compliance.storage import upload_to
+from peopleos.apps.compliance.choices import AcknowledgementSource, Cadence, DeadlineRule, FilingStatus
+from peopleos.apps.compliance.storage import receipt_upload_to, upload_to
 from peopleos.apps.people.choices import ContractType
 from peopleos.lib.models import ProjectBaseModel
 from peopleos.lib.models.effective import EffectiveDatedModel
@@ -278,3 +278,172 @@ class Acknowledgement(ProjectBaseModel):
     @property
     def was_recorded_by_somebody_else(self) -> bool:
         return self.source == AcknowledgementSource.ON_BEHALF
+
+
+class StatutoryObligation(ProjectBaseModel):
+    """A kind of filing the Group owes somebody outside it.
+
+    Configuration, not code. The deadlines are facts of Nigerian law and are
+    seeded, but which of them the Group actually carries, and whether a new one
+    arrives next year, is HR and Finance's to say without a release.
+    """
+
+    name = models.CharField(max_length=120, unique=True, verbose_name=_("filing"))
+    authority = models.CharField(
+        max_length=120,
+        blank=True,
+        verbose_name=_("filed with"),
+        help_text=_("FCT-IRS, PenCom, the Federal Mortgage Bank, NSITF, ITF, NDPC."),
+    )
+    cadence = models.CharField(max_length=10, choices=Cadence.choices, verbose_name=_("how often"))
+    rule = models.CharField(max_length=24, choices=DeadlineRule.choices, verbose_name=_("deadline rule"))
+    rule_value = models.PositiveSmallIntegerField(
+        verbose_name=_("deadline value"),
+        help_text=_("The day of the month, the number of working days, or the number of months."),
+    )
+    rule_month = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        verbose_name=_("deadline month"),
+        help_text=_("Only for a fixed date in the following year. 4 for 1 April."),
+    )
+    is_active = models.BooleanField(
+        default=True,
+        verbose_name=_("in use"),
+        help_text=_("Retire an obligation rather than removing it. Filings already recorded stay."),
+    )
+
+    class Meta:
+        verbose_name = _("statutory obligation")
+        verbose_name_plural = _("statutory obligations")
+        ordering = ["name"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(rule=DeadlineRule.FIXED_DATE_NEXT_YEAR) | models.Q(rule_month__isnull=False),
+                name="fixed_date_needs_a_month",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+    def can_be_deleted(self) -> bool:
+        return False
+
+
+class ObligationInstanceQuerySet(models.QuerySet):
+    def outstanding(self) -> "ObligationInstanceQuerySet":
+        return self.filter(status=FilingStatus.DUE)
+
+    def overdue(self, on: dt.date) -> "ObligationInstanceQuerySet":
+        """Past the deadline and still not filed.
+
+        These do not age off. One nobody filed in March is still unfiled in
+        September, and a page that stops showing it has hidden the problem
+        rather than solved it.
+        """
+        return self.outstanding().filter(due_on__lt=on)
+
+    def visible_to(self, user) -> "ObligationInstanceQuerySet":
+        """Scoped by the entity that owes the filing.
+
+        Not by a person - there isn't one. Somebody who may not see a company
+        has no business reading what it has and has not filed.
+        """
+        if user is None or not user.is_authenticated or not user.is_active:
+            return self.none()
+        if user.is_superuser:
+            return self.all()
+        return self.filter(entity_id__in=user.accessible_entity_ids())
+
+
+class ObligationInstance(ProjectBaseModel):
+    """One filing, for one entity, for one period.
+
+    **Three of everything.** CISD, GX Media House and Switch each file
+    separately, so a register that reported at group level would say "done" when
+    one entity had filed and two had not. Every instance belongs to exactly one
+    legal employer.
+
+    ``owner`` is nullable and blank on every seeded row, deliberately: who files
+    each of these, per entity, is a fact about the Group that nobody has stated
+    yet. A name invented here would be read as an answer.
+    """
+
+    obligation = models.ForeignKey(
+        StatutoryObligation, on_delete=models.PROTECT, related_name="instances", verbose_name=_("filing")
+    )
+    entity = models.ForeignKey(
+        "core.Entity", on_delete=models.PROTECT, related_name="obligations", verbose_name=_("entity")
+    )
+    period_start = models.DateField(verbose_name=_("period from"))
+    period_end = models.DateField(verbose_name=_("period to"))
+    due_on = models.DateField(verbose_name=_("due"))
+    owner = models.ForeignKey(
+        "people.Person",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="statutory_filings",
+        verbose_name=_("who files it"),
+        help_text=_("Empty until somebody says. Nobody has been guessed at."),
+    )
+    status = models.CharField(
+        max_length=10, choices=FilingStatus.choices, default=FilingStatus.DUE, verbose_name=_("status")
+    )
+    filed_on = models.DateField(null=True, blank=True, verbose_name=_("filed on"))
+    reference = models.CharField(
+        max_length=80, blank=True, verbose_name=_("reference"), help_text=_("Whatever the receipt calls itself.")
+    )
+    note = models.CharField(max_length=255, blank=True, verbose_name=_("note"))
+
+    receipt = models.FileField(upload_to=receipt_upload_to, max_length=255, blank=True, verbose_name=_("receipt"))
+    receipt_filename = models.CharField(max_length=255, blank=True, verbose_name=_("original filename"))
+    receipt_content_type = models.CharField(max_length=100, blank=True, verbose_name=_("content type"))
+    receipt_size_bytes = models.PositiveIntegerField(null=True, blank=True, verbose_name=_("size in bytes"))
+    receipt_checksum = models.CharField(max_length=64, blank=True, verbose_name=_("SHA-256 checksum"))
+
+    immutable_fields = ("obligation", "entity", "period_start", "period_end")
+
+    objects = ObligationInstanceQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = _("statutory filing")
+        verbose_name_plural = _("statutory filings")
+        ordering = ["due_on", "entity__name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["obligation", "entity", "period_start"], name="one_filing_per_entity_per_period"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(period_end__gte=models.F("period_start")), name="filing_period_ends_after_it_starts"
+            ),
+        ]
+        indexes = [models.Index(fields=["status", "due_on"], name="filing_due_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.obligation.name} {self.period_start:%Y-%m} ({self.entity.code})"
+
+    def can_be_deleted(self) -> bool:
+        return False
+
+    def clean(self) -> None:
+        super().clean()
+        if self.status == FilingStatus.FILED and not self.filed_on:
+            raise ValidationError({"filed_on": _("Say when it was filed.")})
+
+    @property
+    def is_evidenced(self) -> bool:
+        """Whether there is a receipt behind the claim.
+
+        A filing marked done with nothing attached is a claim, not evidence -
+        the same shape as a probation decision with no letter. It is recorded
+        when it happens and stays visibly incomplete until the receipt arrives.
+        """
+        return bool(self.receipt)
+
+    def is_overdue(self, on: dt.date) -> bool:
+        return self.status == FilingStatus.DUE and self.due_on < on
+
+    def days_overdue(self, on: dt.date) -> int:
+        return max((on - self.due_on).days, 0) if self.is_overdue(on) else 0

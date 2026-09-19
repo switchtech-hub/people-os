@@ -65,12 +65,18 @@ class Deadline:
     ``subject`` is the row the alert is recorded against; ``kind`` separates two
     deadlines that hang off the same row, which a contract end and a probation
     end do.
+
+    ``about`` is a display string rather than the object it came from. Most
+    deadlines here are about a person, but a statutory filing is about a
+    company - and an engine that knows which is which is an engine that has to
+    be changed every time a new kind arrives. It needs a name to put in a
+    subject line and nothing else.
     """
 
     subject: object
     kind: str
     expires_on: dt.date
-    person: object
+    about: str
     label: str
     recipients: tuple[str, ...]
 
@@ -154,7 +160,7 @@ def documents_due(today: dt.date) -> list[Deadline]:
             subject=document,
             kind=ExpiryKind.DOCUMENT,
             expires_on=document.expires_on,
-            person=document.person,
+            about=document.person.display_name,
             label=document.document_type.name,
             recipients=to,
         )
@@ -195,7 +201,7 @@ def contract_ends_due(today: dt.date) -> list[Deadline]:
             subject=employment,
             kind=ExpiryKind.CONTRACT_END,
             expires_on=employment.end_date,
-            person=employment.person,
+            about=employment.person.display_name,
             label=_("Fixed-term contract with %(employer)s") % {"employer": employment.employer.name},
             recipients=to + managers[employment.person_id],
         )
@@ -247,7 +253,7 @@ def probation_ends_due(today: dt.date) -> list[Deadline]:
                 subject=employment,
                 kind=ExpiryKind.PROBATION_END,
                 expires_on=probation.ends_on if probation else employment.probation_end_date,
-                person=employment.person,
+                about=employment.person.display_name,
                 label=_("Probation decision due"),
                 recipients=to + managers[employment.person_id],
             )
@@ -255,8 +261,47 @@ def probation_ends_due(today: dt.date) -> list[Deadline]:
     return deadlines
 
 
+def statutory_filings_due(today: dt.date) -> list[Deadline]:
+    """Filings the Group owes somebody outside it.
+
+    The first deadline here that is not about a person. It goes through the same
+    engine as the rest - one function added to ``SOURCES`` and nothing below
+    that line changed - because the sending, the recording, the idempotency and
+    the failure handling are written once and a new kind must not quietly get a
+    worse version of any of them.
+
+    A filing already made stops warning. One that is late goes on warning: the
+    same rule as an undecided probation, because a missed statutory deadline is
+    a live problem and stays one.
+    """
+    from peopleos.apps.compliance.choices import FilingStatus
+    from peopleos.apps.compliance.models import ObligationInstance
+
+    to = hr_recipients()
+    instances = (
+        ObligationInstance.objects.filter(status=FilingStatus.DUE)
+        .select_related("obligation", "entity")
+        .order_by("due_on")
+    )
+    return [
+        Deadline(
+            subject=instance,
+            kind=ExpiryKind.STATUTORY_FILING,
+            expires_on=instance.due_on,
+            about=instance.entity.name,
+            label=_("%(filing)s for %(period)s")
+            % {
+                "filing": instance.obligation.name,
+                "period": instance.period_start.strftime("%B %Y"),
+            },
+            recipients=to,
+        )
+        for instance in instances
+    ]
+
+
 #: Add a kind by adding a function here. Nothing below this line changes.
-SOURCES = (documents_due, contract_ends_due, probation_ends_due)
+SOURCES = (documents_due, contract_ends_due, probation_ends_due, statutory_filings_due)
 
 
 def collect(today: dt.date) -> list[Deadline]:
@@ -327,7 +372,7 @@ def _warn(*, deadline: Deadline, most_urgent: int, today: dt.date) -> bool:
     days_left = (deadline.expires_on - today).days
     subject = _("%(label)s for %(person)s — %(days)s days") % {
         "label": deadline.label,
-        "person": deadline.person.display_name,
+        "person": deadline.about,
         "days": max(days_left, 0),
     }
     body = render_to_string(
@@ -386,5 +431,5 @@ def upcoming(*, today: dt.date | None = None, within_days: int = HORIZON_DAYS) -
     horizon = today + dt.timedelta(days=within_days)
     return sorted(
         (d for d in collect(today) if d.expires_on <= horizon),
-        key=lambda d: (d.expires_on, d.person.display_name),
+        key=lambda d: (d.expires_on, d.about),
     )

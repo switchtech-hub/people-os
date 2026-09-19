@@ -579,3 +579,38 @@ names to attnames. Worst kind of failure for a control like this: everything loo
 - Migration `compliance/0002_policy_applies_to_acknowledgement.py` — one added column
   with a default, one new table. Nothing existing is rewritten.
 - Backwards compatible: yes.
+
+
+## POS-6.3 — The statutory obligation register
+
+- Adds `StatutoryObligation` and `ObligationInstance`, and one value to
+  `documents.ExpiryKind` (`STATUTORY_FILING`).
+- **Three of everything.** Every instance belongs to exactly one legal employer, and
+  is unique on (obligation, entity, period_start). CISD, GX and Switch each file
+  separately, so a register keyed at group level would report "done" the moment one of
+  them had filed.
+- `owner` is nullable and empty on every row. Who files each of these, per entity, is
+  a fact about the Group nobody has stated, and a name invented here would be read as
+  an answer. The page says "nobody recorded" rather than leaving the column blank.
+- The six obligations are seeded in `0004_seed_statutory_obligations.py`. These are
+  **facts of Nigerian law**, not Group policy, which is the whole reason they can be
+  written down at all — a probation length could not be. Seeded rather than hard-coded
+  because obligations change: the 2023 Data Protection Act added the last one.
+- The receipt is a file on the instance, not a `Document`. Same reason as a policy
+  version: every vault row is filed against a person and takes its visibility from
+  that person, and a filing belongs to a company. **Three models now carry the same
+  five file fields** — `Document`, `PolicyVersion` and now this. That is the point at
+  which it should be extracted into an abstract; left for its own PR rather than
+  reshaping the vault inside a feature branch.
+- **`Deadline.person` became `Deadline.about`, a display string.** A statutory filing
+  is about a company rather than a person, and an engine that knows which is which is
+  one that changes every time a new kind arrives. It needs a name for a subject line
+  and nothing else. Three existing sources, the email template, the upcoming page and
+  the command updated; no model change and no migration.
+- `immutable_fields` covers obligation, entity and the period; neither model can be
+  deleted. A corrected filing supersedes rather than overwrites.
+- Migrations `compliance/0003_statutoryobligation_obligationinstance_and_more.py`,
+  `compliance/0004_seed_statutory_obligations.py` and
+  `documents/0004_alter_expiryalert_kind.py` (the new `ExpiryKind` value; a label
+  change, no data change). Nothing existing is rewritten.
+- Backwards compatible: yes.

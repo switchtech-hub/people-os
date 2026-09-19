@@ -20,3 +20,13 @@ ROOT = "policies"
 def upload_to(instance, filename: str) -> str:
     suffix = Path(filename).suffix.lower()[:10]
     return f"{ROOT}/{instance.policy_id}/{uuid.uuid4()}{suffix}"
+
+
+#: Receipts for statutory filings. Sharded by entity, because a filing belongs
+#: to the company that made it and to no person at all.
+RECEIPTS = "receipts"
+
+
+def receipt_upload_to(instance, filename: str) -> str:
+    suffix = Path(filename).suffix.lower()[:10]
+    return f"{RECEIPTS}/{instance.entity_id}/{uuid.uuid4()}{suffix}"
