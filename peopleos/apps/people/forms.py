@@ -6,6 +6,7 @@ from django import forms
 from django.utils.translation import gettext_lazy as _
 
 from peopleos.apps.core.models import Department, Entity
+from peopleos.apps.lifecycle import offboarding as lifecycle_offboarding
 from peopleos.apps.lifecycle import services as lifecycle_services
 from peopleos.apps.lifecycle.models import TaskTemplate
 from peopleos.apps.people import services
@@ -121,8 +122,28 @@ class StartEmploymentForm(BootstrapFormMixin, forms.Form):
 
 
 class EndEmploymentForm(BootstrapFormMixin, forms.Form):
+    """Let somebody go, and offer to start them on a leaving checklist."""
+
     end_date = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"), label=_("last day"))
     reason = forms.CharField(max_length=200, required=False, label=_("reason for leaving"))
+    leaving_template = forms.ModelChoiceField(
+        queryset=TaskTemplate.objects.none(),
+        required=False,
+        empty_label=_("do not start one"),
+        label=_("start a leaving checklist"),
+        help_text=_("The steps are copied now. Editing the template afterwards will not change them."),
+    )
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        # Offered rather than imposed, for the same reason as joining: not every
+        # employment ending is somebody leaving the Group. A fixed-term contract
+        # rolling into a permanent one ends an employment and starts another.
+        templates = lifecycle_offboarding.leaving_templates()
+        self.fields["leaving_template"].queryset = templates
+        self.fields["leaving_template"].initial = templates.first()
+        if not templates.exists():
+            del self.fields["leaving_template"]
 
 
 class ChangeSalaryForm(BootstrapFormMixin, forms.Form):

@@ -47,6 +47,8 @@ class ItemAction(models.TextChoices):
 
     NONE = "NONE", _("nothing; it is ticked when done")
     ISSUE_LOGIN = "ISSUE_LOGIN", _("an account for them to sign in with")
+    REVOKE_ACCESS = "REVOKE_ACCESS", _("their access actually being withdrawn")
+    EXIT_INTERVIEW = "EXIT_INTERVIEW", _("an exit interview held, or declined")
 
 
 class ProbationOutcome(models.TextChoices):

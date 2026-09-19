@@ -271,7 +271,39 @@ class TestWhatAChecklistCanSayAboutItself:
         assert stats["outstanding"] == 3
         assert stats["overdue"] == 1
         assert stats["blocking"] == 1
-        assert stats["is_complete"] is False
+        assert stats["is_closed"] is False
+        assert stats["everything_done"] is False
+
+    def test_closed_and_finished_are_not_the_same_thing(self):
+        """A checklist closes when nothing *blocking* is left, which is
+        deliberate: an optional step should not hold the whole thing open. But a
+        leaving checklist with the laptop still out is not finished, whatever
+        its completed_at says, and calling both states "finished" is how a
+        checklist reads as assurance."""
+        template = TaskTemplateFactory(name="Leaving")
+        TaskTemplateItemFactory(template=template, title="Withdraw access", blocks_completion=True)
+        TaskTemplateItemFactory(template=template, title="Return the laptop", blocks_completion=False)
+        checklist = services.start_checklist(person=PersonFactory(), template=template, event_date=START)
+
+        services.complete_item(item=checklist.items.get(title="Withdraw access"), by=PersonFactory())
+
+        stats = services.progress(checklist, on=START)
+        assert stats["is_closed"] is True
+        assert stats["everything_done"] is False
+        assert stats["outstanding"] == 1
+
+    def test_and_are_the_same_once_every_step_is_done(self):
+        template = TaskTemplateFactory(name="Leaving")
+        TaskTemplateItemFactory(template=template, title="Withdraw access", blocks_completion=True)
+        TaskTemplateItemFactory(template=template, title="Return the laptop", blocks_completion=False)
+        checklist = services.start_checklist(person=PersonFactory(), template=template, event_date=START)
+
+        for item in list(checklist.items.all()):
+            services.complete_item(item=item, by=PersonFactory())
+
+        stats = services.progress(checklist, on=START)
+        assert stats["is_closed"] is True
+        assert stats["everything_done"] is True
 
     def test_it_finishes_when_nothing_is_blocking(self):
         template = TaskTemplateFactory(name="Joining")

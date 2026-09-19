@@ -311,3 +311,58 @@ class AccessLog(ProjectBaseModel):
 
     def can_be_deleted(self) -> bool:
         return False
+
+
+class AccessRevocation(ProjectBaseModel):
+    """Access withdrawn from an account that still exists.
+
+    The account is never deleted. Every audit row in the system is anchored to a
+    user id, and the questions asked after somebody leaves are exactly the ones
+    about what they did while they were here - so what ends is the permission to
+    use the application, not the record of having used it.
+
+    ``role_held`` is kept because revoking removes the role group and the role
+    is the only thing that says what they were. Somebody rehired in March needs
+    it back, and reconstructing it from memory is how a returning intern ends up
+    with HR's permissions.
+
+    Append-only, like the access log it sits beside. A revocation that can be
+    tidied away is not evidence that access was withdrawn.
+    """
+
+    user = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.PROTECT,
+        related_name="access_revocations",
+        verbose_name=_("account"),
+    )
+    role_held = models.CharField(
+        max_length=40,
+        blank=True,
+        verbose_name=_("role at the time"),
+        help_text=_("What they held when access was withdrawn. Blank if they held none."),
+    )
+    revoked_on = models.DateField(verbose_name=_("withdrawn on"))
+    revoked_by = models.ForeignKey(
+        "people.Person",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="access_revocations_made",
+        verbose_name=_("withdrawn by"),
+    )
+    reason = models.CharField(max_length=200, blank=True, verbose_name=_("reason"))
+
+    immutable_fields = ("user", "role_held", "revoked_on", "revoked_by")
+
+    class Meta:
+        verbose_name = _("access revocation")
+        verbose_name_plural = _("access revocations")
+        ordering = ["-revoked_on"]
+
+    def __str__(self) -> str:
+        """No email: this reaches logs."""
+        return f"access withdrawn {self.revoked_on}"
+
+    def can_be_deleted(self) -> bool:
+        return False

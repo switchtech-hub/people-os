@@ -122,3 +122,26 @@ class LetterForm(BootstrapFormMixin, forms.Form):
         upload = self.cleaned_data["file"]
         validate_upload(upload)
         return upload
+
+
+class ExitInterviewForm(BootstrapFormMixin, forms.Form):
+    """Held, or declined. Both are records; neither is a blank.
+
+    The notes are required when it was held, because a tick saying an interview
+    happened with nothing in it is the same as no interview for every purpose it
+    is kept for.
+    """
+
+    declined = forms.BooleanField(required=False, label=_("they declined to have one"))
+    notes = forms.CharField(
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 8}),
+        label=_("notes"),
+        help_text=_("What was said, as they said it. Kept as written."),
+    )
+
+    def clean(self) -> dict:
+        cleaned = super().clean()
+        if not cleaned.get("declined") and not (cleaned.get("notes") or "").strip():
+            self.add_error("notes", _("Write down what was said, or tick that they declined."))
+        return cleaned

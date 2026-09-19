@@ -29,6 +29,7 @@ from django.utils.translation import ngettext
 from django.views.generic import CreateView, DetailView, FormView, ListView, TemplateView, UpdateView, View
 
 from peopleos.apps.accounts.mixins import SensitiveReadLogMixin
+from peopleos.apps.lifecycle import offboarding as lifecycle_offboarding
 from peopleos.apps.lifecycle import services as lifecycle_services
 from peopleos.apps.people import services
 from peopleos.apps.people.forms import (
@@ -227,14 +228,28 @@ class StartEmploymentView(LoginRequiredMixin, PermissionRequiredMixin, PersonAct
 
 
 class EndEmploymentView(LoginRequiredMixin, PermissionRequiredMixin, PersonActionMixin, FormView):
+    """End an employment, and offer to start the leaving checklist.
+
+    What ends is the employment. The record, the documents and the leave history
+    stay, because the questions asked after somebody leaves are exactly the ones
+    about what was true while they were here. Access is withdrawn on the
+    checklist, by a step that actually withdraws it.
+    """
+
     permission_required = "people.change_employment"
     form_class = EndEmploymentForm
     heading = "End an employment"
     success_message = "Employment ended. Nothing has been deleted."
 
+    @transaction.atomic
     def apply(self, form) -> None:  # type: ignore[no-untyped-def]
         employment = get_object_or_404(Employment, pk=self.kwargs["employment_pk"], person=self.person)
-        services.end_employment(employment=employment, **form.cleaned_data)
+        fields = dict(form.cleaned_data)
+        template = fields.pop("leaving_template", None)
+        services.end_employment(employment=employment, **fields)
+        if template is not None:
+            lifecycle_offboarding.start_offboarding(employment=employment, template=template)
+            self.success_message = "Employment ended and the leaving checklist started. Nothing has been deleted."
 
 
 class ChangeSalaryView(LoginRequiredMixin, PermissionRequiredMixin, PersonActionMixin, FormView):

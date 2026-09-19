@@ -20,10 +20,15 @@
                 {{ item.title }}
                 {% if item.detail %}<br><span class="text-muted small">{{ item.detail }}</span>{% endif %}
                 {% if item.waiting_for %}
-                  <br><span class="text-muted small">
-                    {{ item.waiting_for.message }}
-                    <a href="{{ item.waiting_for.url }}">{% trans "Do it now" %}</a>
-                  </span>
+                  <br><span class="text-muted small">{{ item.waiting_for.message }}</span>
+                  {% if item.action == "REVOKE_ACCESS" and item.waiting_for.code == "access_not_revoked" %}
+                    <form method="post" action="{{ item.waiting_for.url }}" class="d-inline ms-1">
+                      {% csrf_token %}
+                      <button class="btn btn-sm btn-outline-danger">{% trans "Withdraw access" %}</button>
+                    </form>
+                  {% else %}
+                    <a class="small ms-1" href="{{ item.waiting_for.url }}">{% trans "Do it now" %}</a>
+                  {% endif %}
                 {% endif %}
                 {% if not item.assigned_to %}<br><span class="text-muted small">{% trans "Nobody held this role, so it is with HR." %}</span>{% endif %}
               </td>

@@ -454,3 +454,32 @@ names to attnames. Worst kind of failure for a control like this: everything loo
 - Backwards compatible: yes. Every employment recorded before this step keeps its
   `probation_end_date` and keeps alerting on it; the alert engine falls back to that
   date where no `Probation` row exists.
+
+
+## POS-5.4 — Offboarding
+
+- Adds `accounts.AccessRevocation` and `lifecycle.ExitInterview`, and two values to
+  `ItemAction` (`REVOKE_ACCESS`, `EXIT_INTERVIEW`).
+- **Revoking is not deleting and not deactivating.** `revoke_access` removes the role
+  group and any directly granted `accounts.access_application`; `User.is_active` is
+  untouched. Deleting the account would take every audit row anchored to its id with
+  it, and `is_active = False` would make an account that cannot authenticate
+  indistinguishable later from one that never existed.
+- `AccessRevocation.role_held` records what they had, because revoking removes the
+  role group and the role is the only thing that says what they were. Somebody
+  rehired in March needs it back. Append-only and undeletable, like the access log
+  it sits beside.
+- `ExitInterview` is a `OneToOneField` on `Employment` with a `declined` flag rather
+  than a nullable record. An employment with nothing against it cannot say whether
+  the person declined or nobody asked, and only one of those is anybody's fault.
+  Immutable and undeletable.
+- **No model records "offboarding".** A leaving checklist is a `Checklist` whose event
+  is `LEAVING`, the same shape joining takes.
+- `progress()` now returns `is_closed` and `everything_done` where it returned
+  `is_complete`. A checklist closes when nothing *blocking* is outstanding, which is
+  deliberate, but calling that "finished" on a leaving checklist with the laptop
+  still out is how a checklist reads as assurance. Two states, two words.
+- Migrations `accounts/0007_accessrevocation.py`,
+  `lifecycle/0005_alter_checklistitem_action_and_more.py` (the two new action values)
+  and `lifecycle/0006_exitinterview.py`. Nothing existing is rewritten.
+- Backwards compatible: yes.

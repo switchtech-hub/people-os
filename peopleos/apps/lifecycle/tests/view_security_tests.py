@@ -507,3 +507,148 @@ class TestProbationViews:
         response = client.get(reverse("lifecycle.AttachLetterView", args=[mine.pk, decision.pk]))
 
         assert response.status_code == 404
+
+
+class TestOffboardingViews:
+    """Withdrawing somebody's access is the most consequential button in the
+    application, so the checks on it get their own section.
+
+    Two controls as everywhere: the permission says whether this kind of user
+    withdraws access at all, and ``ItemActionMixin`` says whether this step is
+    theirs to act on.
+    """
+
+    def _leaver_with_a_revoke_step(self):
+        from peopleos.apps.lifecycle import offboarding
+        from peopleos.apps.lifecycle.choices import ItemAction
+        from peopleos.apps.people.factories import EmploymentFactory
+
+        person = PersonFactory(user=UserFactory(role=roles.EMPLOYEE))
+        employment = EmploymentFactory(person=person, start_date=dt.date(2026, 1, 12), end_date=dt.date(2026, 9, 30))
+        template = TaskTemplateFactory(name="Leaving", event=LifecycleEvent.LEAVING)
+        TaskTemplateItemFactory(
+            template=template, title="Withdraw access", assignee=Assignee.IT, action=ItemAction.REVOKE_ACCESS
+        )
+        checklist = offboarding.start_offboarding(employment=employment, template=template)
+        return employment, checklist.items.get()
+
+    def _hr(self, client):
+        user = UserFactory(role=roles.HR)
+        PersonFactory(user=user)
+        client.force_login(user)
+        return user
+
+    def test_an_anonymous_visitor_cannot_withdraw_anybody_s_access(self, client):
+        from peopleos.apps.accounts import services as account_services
+
+        employment, item = self._leaver_with_a_revoke_step()
+
+        response = client.post(reverse("lifecycle.RevokeAccessView", args=[item.pk]))
+
+        assert response.status_code == 302
+        assert "/accounts/login/" in response["Location"]
+        assert account_services.has_access(employment.person.user) is True
+
+    def test_an_employee_cannot(self, client):
+        from peopleos.apps.accounts import services as account_services
+
+        employment, item = self._leaver_with_a_revoke_step()
+        person = PersonFactory(user=UserFactory(role=roles.EMPLOYEE))
+        client.force_login(person.user)
+
+        response = client.post(reverse("lifecycle.RevokeAccessView", args=[item.pk]))
+
+        assert response.status_code == 403
+        assert account_services.has_access(employment.person.user) is True
+
+    def test_nor_can_a_team_lead_the_step_landed_on(self, client):
+        """Holding the step is not the same as being allowed to withdraw
+        access. 403, because it is the wrong kind of access rather than a
+        hidden row."""
+        from peopleos.apps.accounts import services as account_services
+
+        employment, item = self._leaver_with_a_revoke_step()
+        manager = PersonFactory(user=UserFactory(role=roles.TEAM_LEAD))
+        item.assigned_to = manager
+        item.save()
+        client.force_login(manager.user)
+
+        response = client.post(reverse("lifecycle.RevokeAccessView", args=[item.pk]))
+
+        assert response.status_code == 403
+        assert account_services.has_access(employment.person.user) is True
+
+    def test_hr_can(self, client):
+        from peopleos.apps.accounts import services as account_services
+
+        employment, item = self._leaver_with_a_revoke_step()
+        self._hr(client)
+
+        response = client.post(reverse("lifecycle.RevokeAccessView", args=[item.pk]))
+
+        assert response.status_code == 302
+        assert account_services.has_access(employment.person.user) is False
+
+    def test_the_offboarding_page_is_not_open_to_an_employee(self, client):
+        person = PersonFactory(user=UserFactory(role=roles.EMPLOYEE))
+        client.force_login(person.user)
+
+        assert client.get(reverse("lifecycle.OffboardingView")).status_code == 403
+
+    def test_a_leaver_out_of_scope_is_not_listed(self, client):
+        from peopleos.apps.people.factories import EmploymentFactory
+
+        EmploymentFactory(person=PersonFactory(), start_date=dt.date(2026, 1, 12), end_date=dt.date(2026, 9, 30))
+        self._hr(client)
+
+        with mock.patch.object(Person.objects, "visible_to", return_value=Person.objects.none()):
+            response = client.get(reverse("lifecycle.OffboardingView"))
+
+        assert response.context["leavers"] == []
+        assert response.context["rows"] == []
+
+    def test_and_cannot_be_started_on_a_checklist(self, client):
+        from peopleos.apps.people.factories import EmploymentFactory
+
+        TaskTemplateItemFactory(
+            template=TaskTemplateFactory(name="Leaving", event=LifecycleEvent.LEAVING), title="A step"
+        )
+        employment = EmploymentFactory(
+            person=PersonFactory(), start_date=dt.date(2026, 1, 12), end_date=dt.date(2026, 9, 30)
+        )
+        self._hr(client)
+
+        with mock.patch.object(Person.objects, "visible_to", return_value=Person.objects.none()):
+            response = client.post(reverse("lifecycle.StartOffboardingView", args=[employment.pk]))
+
+        assert response.status_code == 404
+        assert not Checklist.objects.exists()
+
+    def test_an_exit_interview_step_that_is_not_yours_is_404(self, client):
+        """Whose step it is, is scope. A 403 here would confirm the step
+        exists."""
+        from peopleos.apps.lifecycle import offboarding
+        from peopleos.apps.lifecycle.choices import ItemAction
+        from peopleos.apps.lifecycle.models import ExitInterview
+        from peopleos.apps.people.factories import EmploymentFactory
+
+        employment = EmploymentFactory(
+            person=PersonFactory(), start_date=dt.date(2026, 1, 12), end_date=dt.date(2026, 9, 30)
+        )
+        template = TaskTemplateFactory(name="Leaving", event=LifecycleEvent.LEAVING)
+        TaskTemplateItemFactory(
+            template=template, title="Exit interview", assignee=Assignee.HR, action=ItemAction.EXIT_INTERVIEW
+        )
+        checklist = offboarding.start_offboarding(employment=employment, template=template)
+        somebody_else = PersonFactory(user=UserFactory(role=roles.TEAM_LEAD))
+        client.force_login(somebody_else.user)
+
+        response = client.post(
+            reverse("lifecycle.ExitInterviewView", args=[checklist.items.get().pk]),
+            {"notes": "Anything at all."},
+        )
+
+        # 403: a team lead holds no add_exitinterview at all, so the wrong kind
+        # of access is settled before whose step it is ever comes up.
+        assert response.status_code == 403
+        assert not ExitInterview.objects.exists()

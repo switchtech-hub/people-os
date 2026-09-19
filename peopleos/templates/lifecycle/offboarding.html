@@ -1,0 +1,119 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Offboarding" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "Offboarding" %}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4 mb-3">
+    <h2 class="h6 mb-3">{% trans "Leaving, in progress" %}</h2>
+    {% if rows %}
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th>{% trans "Person" %}</th><th>{% trans "Last day" %}</th>
+            <th>{% trans "Waiting on" %}</th><th>{% trans "Left" %}</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <td>{{ row.checklist.person.display_name }}</td>
+              <td class="text-nowrap">{{ row.checklist.event_date|date:"j M Y" }}</td>
+              <td>
+                {% if row.stuck_on %}
+                  {{ row.stuck_on.title }}
+                  <span class="text-muted small">
+                    &middot; {{ row.stuck_on.assigned_to.display_name|default:row.stuck_on.get_assignee_role_display }}
+                  </span>
+                  {% if row.stuck_on.due_on < today %}
+                    <span class="badge text-bg-warning ms-1">{% trans "overdue" %}</span>
+                  {% endif %}
+                {% else %}
+                  <span class="text-muted small">{% trans "Nothing outstanding." %}</span>
+                {% endif %}
+              </td>
+              <td class="text-nowrap">
+                {{ row.progress.outstanding }} {% trans "of" %} {{ row.progress.total }}
+                {% if row.progress.overdue %}
+                  <span class="badge text-bg-warning ms-1">{{ row.progress.overdue }}</span>
+                {% endif %}
+              </td>
+              <td class="text-end">
+                <a href="{% url 'lifecycle.ChecklistDetailView' row.checklist.pk %}">{% trans "Open" %}</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "Nobody is currently leaving." %}</p>
+    {% endif %}
+    {% if not has_template %}
+      <p class="text-muted small mb-0 mt-3">
+        {% trans "No leaving checklist has been written down yet, so nobody can be started on one. HR adds one under task templates." %}
+      </p>
+    {% endif %}
+  </div>
+
+  <div class="card bg-white p-4">
+    <h2 class="h6 mb-1">{% trans "Leavers" %}</h2>
+    <p class="text-muted small">
+      {% trans "The untaken leave below is as at the last working day. It is handed to Finance and is not settled here." %}
+    </p>
+    {% if leavers %}
+      {% for row in leavers %}
+        <div class="border-top pt-3 mt-3">
+          <div class="d-flex justify-content-between align-items-start">
+            <div>
+              <strong>{{ row.employment.person.display_name }}</strong>
+              <span class="text-muted small">
+                &middot; {{ row.employment.employer.name }}
+                &middot; {% trans "last day" %} {{ row.employment.end_date|date:"j M Y" }}
+                {% if row.notice_ends_on %}
+                  &middot; {% trans "notice to" %} {{ row.notice_ends_on|date:"j M Y" }}
+                {% else %}
+                  &middot; <span class="text-muted">{% trans "no notice period recorded" %}</span>
+                {% endif %}
+              </span>
+              <br>
+              {% if not row.has_account %}
+                <span class="badge text-bg-light">{% trans "never had a login" %}</span>
+              {% elif row.access_revoked %}
+                <span class="badge text-bg-light">{% trans "access withdrawn" %}</span>
+              {% else %}
+                <span class="badge text-bg-warning">{% trans "still has access" %}</span>
+              {% endif %}
+              {% if row.exit_interview %}
+                {% if row.exit_interview.declined %}
+                  <span class="badge text-bg-light ms-1">{% trans "exit interview declined" %}</span>
+                {% else %}
+                  <span class="badge text-bg-light ms-1">{% trans "exit interview held" %}</span>
+                {% endif %}
+              {% else %}
+                <span class="badge text-bg-light ms-1">{% trans "no exit interview" %}</span>
+              {% endif %}
+              <br>
+              <span class="small">
+                {% trans "Untaken leave as at" %} {{ row.final_leave.as_at|date:"j M Y" }}:
+                {% for entry in row.final_leave.rows %}
+                  {{ entry.leave_type.name }} {{ entry.days }}{% if not forloop.last %}, {% endif %}
+                {% empty %}
+                  {% trans "nothing recorded" %}
+                {% endfor %}
+              </span>
+            </div>
+            <div class="text-end">
+              {% if not row.on_a_checklist and perms.lifecycle.add_checklist and has_template %}
+                <form method="post" action="{% url 'lifecycle.StartOffboardingView' row.employment.pk %}">
+                  {% csrf_token %}
+                  <button class="btn btn-sm btn-outline-primary">{% trans "Start a checklist" %}</button>
+                </form>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "Nobody is leaving or has left recently." %}</p>
+    {% endif %}
+  </div>
+{% endblock %}

@@ -13,6 +13,7 @@ from typing import Any
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import QuerySet
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
@@ -24,7 +25,13 @@ from django.views.generic import DetailView, FormView, ListView, TemplateView, V
 from peopleos.apps.lifecycle import probation as probation_rules
 from peopleos.apps.lifecycle import services
 from peopleos.apps.lifecycle.choices import LifecycleEvent
-from peopleos.apps.lifecycle.forms import AddStandardForm, DecisionForm, LetterForm, StartProbationForm
+from peopleos.apps.lifecycle.forms import (
+    AddStandardForm,
+    DecisionForm,
+    ExitInterviewForm,
+    LetterForm,
+    StartProbationForm,
+)
 from peopleos.apps.lifecycle.models import Checklist, ChecklistItem, Probation, ProbationDecision
 
 
@@ -468,3 +475,174 @@ class AttachLetterView(LoginRequiredMixin, PermissionRequiredMixin, ProbationSco
             return self.form_invalid(form)
         messages.success(self.request, _("Letter filed. The decision is issued."))
         return redirect("lifecycle.ProbationDetailView", pk=decision.probation_id)
+
+
+class OffboardingView(LoginRequiredMixin, PermissionRequiredMixin, TemplateView):
+    """Everybody on the way out, and what is still owed on them.
+
+    The final leave balance sits on this page because it is the thing somebody
+    has to hand on. It is a number Finance acts on and nothing here settles it,
+    which the page says in words rather than leaving to be inferred.
+    """
+
+    template_name = "lifecycle/offboarding.html"
+    permission_required = "lifecycle.change_checklist"
+
+    #: How long a leaver stays on this page after their last day. Long enough
+    #: for the steps that fall after it, short enough that the page is about
+    #: people leaving rather than everybody who ever left. Future last days are
+    #: included without a limit: somebody serving three months' notice is
+    #: exactly who offboarding is for.
+    RECENT_DAYS = 120
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        from peopleos.apps.lifecycle import offboarding
+        from peopleos.apps.people.models import Employment, Person
+
+        context = super().get_context_data(**kwargs)
+        today = timezone.localdate()
+        checklists = (
+            Checklist.objects.open()
+            .for_event(LifecycleEvent.LEAVING)
+            .visible_to(self.request.user)
+            .select_related("person", "template")
+            .prefetch_related("items__assigned_to")
+            .order_by("event_date")
+        )
+        context["rows"] = [
+            {
+                "checklist": checklist,
+                "progress": services.progress(checklist, on=today),
+                "stuck_on": services.next_step(checklist),
+            }
+            for checklist in checklists
+        ]
+
+        leavers = (
+            Employment.objects.filter(
+                person__in=Person.objects.visible_to(self.request.user),
+                end_date__isnull=False,
+                end_date__gte=today - dt.timedelta(days=self.RECENT_DAYS),
+            )
+            .select_related("person", "person__user", "employer")
+            .order_by("-end_date")
+        )
+        started = {
+            (row["person_id"], row["event_date"])
+            for row in Checklist.objects.for_event(LifecycleEvent.LEAVING).values("person_id", "event_date")
+        }
+        context["leavers"] = [
+            {
+                "employment": employment,
+                "on_a_checklist": (employment.person_id, employment.end_date) in started,
+                "notice_ends_on": offboarding.notice_ends_on(employment),
+                "has_account": employment.person.user_id is not None,
+                "access_revoked": offboarding.access_was_revoked(employment),
+                "exit_interview": offboarding.exit_interview_for(employment),
+                "final_leave": offboarding.final_leave_balance(employment),
+            }
+            for employment in leavers
+        ]
+        context["has_template"] = offboarding.leaving_templates().exists()
+        context["today"] = today
+        return context
+
+
+class StartOffboardingView(LoginRequiredMixin, PermissionRequiredMixin, View):
+    """Put a leaver on a checklist after the fact."""
+
+    permission_required = "lifecycle.add_checklist"
+
+    def post(self, request, *args: Any, **kwargs: Any) -> HttpResponse:
+        from peopleos.apps.lifecycle import offboarding
+        from peopleos.apps.people.models import Employment, Person
+
+        employment = get_object_or_404(
+            Employment.objects.select_related("person"),
+            pk=kwargs["pk"],
+            person__in=Person.objects.visible_to(request.user),
+        )
+        template = offboarding.leaving_templates().first()
+        if template is None:
+            messages.error(request, _("There is no leaving template to start. Add one first."))
+            return redirect("lifecycle.OffboardingView")
+        try:
+            checklist = offboarding.start_offboarding(employment=employment, template=template)
+        except ValidationError as error:
+            messages.error(request, error.messages[0])
+            return redirect("lifecycle.OffboardingView")
+        messages.success(request, _("Leaving checklist started."))
+        return redirect("lifecycle.ChecklistDetailView", pk=checklist.pk)
+
+
+class RevokeAccessView(LoginRequiredMixin, PermissionRequiredMixin, ItemActionMixin, View):
+    """The step that actually withdraws access, rather than reminding somebody to.
+
+    Revoking and closing the step are one transaction. A revocation that
+    happened with the step still open reads as not done; a step closed with the
+    revocation rolled back is the exact failure the whole design is against.
+    """
+
+    permission_required = "accounts.change_user"
+
+    def post(self, request, *args: Any, **kwargs: Any) -> HttpResponse:
+        from peopleos.apps.lifecycle import offboarding
+
+        item = self.get_item()
+        employment = services._leaving_employment(item)
+        if employment is None:
+            messages.error(request, _("No employment ending on that date, so there is nothing to withdraw."))
+            return redirect("lifecycle.ChecklistDetailView", pk=item.checklist_id)
+        try:
+            with transaction.atomic():
+                offboarding.revoke_access_for(employment=employment, by=getattr(request.user, "person", None))
+                services.complete_item(item=item, by=getattr(request.user, "person", None))
+        except ValidationError as error:
+            messages.error(request, error.messages[0])
+        else:
+            messages.success(request, _("Access withdrawn. The account and its audit trail are untouched."))
+        destination = request.POST.get("next")
+        if destination:
+            return redirect(destination)
+        return redirect("lifecycle.ChecklistDetailView", pk=item.checklist_id)
+
+
+class ExitInterviewView(LoginRequiredMixin, PermissionRequiredMixin, ItemActionMixin, FormView):
+    """Record what was said, or that they would not say it."""
+
+    template_name = "lifecycle/probation_form.html"
+    permission_required = "lifecycle.add_exitinterview"
+    form_class = ExitInterviewForm
+    heading = _("Exit interview")
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        item = self.get_item()
+        context["heading"] = self.heading
+        context["person"] = item.checklist.person
+        return context
+
+    def form_valid(self, form):  # type: ignore[no-untyped-def]
+        from peopleos.apps.lifecycle import offboarding
+
+        item = self.get_item()
+        employment = services._leaving_employment(item)
+        if employment is None:
+            form.add_error(None, _("No employment ending on that date. Check the leaving date on the record."))
+            return self.form_invalid(form)
+        try:
+            with transaction.atomic():
+                if form.cleaned_data["declined"]:
+                    offboarding.decline_exit_interview(employment=employment, note=form.cleaned_data["notes"])
+                else:
+                    offboarding.record_exit_interview(
+                        employment=employment,
+                        conducted_by=getattr(self.request.user, "person", None),
+                        notes=form.cleaned_data["notes"],
+                    )
+                services.complete_item(item=item, by=getattr(self.request.user, "person", None))
+        except ValidationError as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        messages.success(self.request, _("Recorded."))
+        return redirect("lifecycle.ChecklistDetailView", pk=item.checklist_id)

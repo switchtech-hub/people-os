@@ -164,7 +164,75 @@ def evidence_missing(item: ChecklistItem, *, filed: set[tuple] | None = None) ->
             message=_("Issue the login first. This step is answered by the account, not by a tick."),
             url=reverse("people.IssueLoginView", args=[item.checklist.person_id]),
         )
+    if item.action == ItemAction.REVOKE_ACCESS and not _access_is_gone(item):
+        return MissingEvidence(
+            code="access_not_revoked",
+            message=_(
+                "Withdraw their access first. A tick next to this that withdraws nothing is "
+                "worse than no step at all, because everybody believes it."
+            ),
+            url=reverse("lifecycle.RevokeAccessView", args=[item.pk]),
+        )
+    if item.action == ItemAction.EXIT_INTERVIEW:
+        return _exit_interview_evidence(item)
     return None
+
+
+def _access_is_gone(item) -> bool:
+    """Whether the person this checklist is about can still get in.
+
+    Asked of the account and not of the employment. The account belongs to the
+    person - somebody split across two entities has one login - so "can they
+    still get in" has an answer even when the leaving date has been corrected
+    since the checklist was made.
+    """
+    from peopleos.apps.accounts import services as account_services
+
+    user = item.checklist.person.user
+    return user is None or not account_services.has_access(user)
+
+
+def _leaving_employment(item):
+    """The employment a leaving checklist is about.
+
+    Matched on the leaving date rather than taken as "their latest". Somebody
+    who left, came back and left again has two, and the checklist belongs to one
+    of them.
+    """
+    from peopleos.apps.people.models import Employment
+
+    return Employment.objects.filter(person_id=item.checklist.person_id, end_date=item.checklist.event_date).first()
+
+
+def _exit_interview_evidence(item) -> MissingEvidence | None:
+    """An exit interview hangs off an employment, so it has to find one.
+
+    Where it cannot, the step says exactly that rather than reading as "not done
+    yet". The two look identical on a checklist and are entirely different
+    problems: one is a step somebody owes, the other is a leaving date that has
+    been changed since the checklist was made, and only the second is fixed by
+    editing the record.
+    """
+    from peopleos.apps.lifecycle import offboarding
+
+    employment = _leaving_employment(item)
+    if employment is None:
+        return MissingEvidence(
+            code="no_matching_employment",
+            message=_(
+                "No employment ending on %(date)s for this person, so this step cannot be "
+                "checked. The leaving date has probably been changed since the checklist was made."
+            )
+            % {"date": item.checklist.event_date},
+            url=reverse("people.PersonDetailView", args=[item.checklist.person_id]),
+        )
+    if offboarding.exit_interview_for(employment) is not None:
+        return None
+    return MissingEvidence(
+        code="no_exit_interview",
+        message=_("Record the exit interview, or record that they declined one."),
+        url=reverse("lifecycle.ExitInterviewView", args=[item.pk]),
+    )
 
 
 def annotate_waiting_for(items) -> list[ChecklistItem]:
@@ -243,7 +311,13 @@ def progress(checklist: Checklist, on: dt.date | None = None) -> dict:
         "outstanding": len(outstanding),
         "overdue": len([i for i in outstanding if i.due_on < on]),
         "blocking": len([i for i in outstanding if i.blocks_completion]),
-        "is_complete": checklist.completed_at is not None,
+        # Two different states, and calling both of them "finished" is how a
+        # checklist reads as assurance. A checklist closes when nothing
+        # *blocking* is left, which is deliberate - an optional step should not
+        # hold the whole thing open. But a leaving checklist with the laptop
+        # still out is not finished, whatever its completed_at says.
+        "is_closed": checklist.completed_at is not None,
+        "everything_done": not outstanding,
     }
 
 

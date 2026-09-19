@@ -469,3 +469,58 @@ class ProbationDecision(ProjectBaseModel):
         how somebody finds out in March about a decision made in January.
         """
         return self.letter_id is not None
+
+
+class ExitInterview(ProjectBaseModel):
+    """What somebody said on the way out, or that they would not say it.
+
+    Recorded either way. An employment with no exit interview against it is
+    indistinguishable from one where nobody asked, and the two are different
+    facts: the second is a gap in the process and the first is a choice the
+    person made. Only one of them is anybody's fault.
+
+    The notes are the point. A tick saying an interview happened, with nothing
+    in it, is the same as no interview at all for every purpose it is kept for.
+    """
+
+    employment = models.OneToOneField(
+        "people.Employment",
+        on_delete=models.PROTECT,
+        related_name="exit_interview",
+        verbose_name=_("employment"),
+    )
+    held_on = models.DateField(null=True, blank=True, verbose_name=_("held on"))
+    declined = models.BooleanField(
+        default=False,
+        verbose_name=_("they declined"),
+        help_text=_("Recorded rather than left blank. Declining is a choice and the record should say so."),
+    )
+    conducted_by = models.ForeignKey(
+        "people.Person",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="exit_interviews_conducted",
+        verbose_name=_("held by"),
+    )
+    notes = models.TextField(blank=True, verbose_name=_("notes"))
+
+    immutable_fields = ("employment", "held_on", "declined", "conducted_by")
+
+    class Meta:
+        verbose_name = _("exit interview")
+        verbose_name_plural = _("exit interviews")
+        ordering = ["-held_on"]
+
+    def __str__(self) -> str:
+        """No name: this reaches logs.
+
+        ``str()`` around the lazy translation, not the proxy itself. A
+        ``__str__`` returning a lazy object raises ``TypeError`` the moment
+        anything actually renders it, which is a long way from where it was
+        written.
+        """
+        return str(_("declined")) if self.declined else f"exit interview {self.held_on}"
+
+    def can_be_deleted(self) -> bool:
+        return False

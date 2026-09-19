@@ -159,6 +159,13 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "lifecycle.view_probationstandard",
         "lifecycle.add_probationdecision",
         "lifecycle.view_probationdecision",
+        # Offboarding. change_user is what withdrawing access needs, and it is
+        # deliberately the same permission that would let HR edit an account:
+        # taking somebody's access away is not a lesser act than changing it.
+        "lifecycle.add_exitinterview",
+        "lifecycle.view_exitinterview",
+        "accounts.change_user",
+        "accounts.view_accessrevocation",
         "leave.add_approvaldelegation",
         "people.view_employment",
         "people.add_employment",
