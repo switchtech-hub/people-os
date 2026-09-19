@@ -1329,10 +1329,14 @@ is the audit trail, the second is the personal data. Erasure under 6.5 must remo
 second and keep the first, so that a log which says *a read happened* survives a log
 which can say *whose*.
 
-That is a design decision with legal consequences and it is **not settled**. Record it
-as an ADR before 6.5 is written, and get it in front of Folahan with advice. If the
-answer comes back "delete the row", every append-only guarantee in the codebase needs
-revisiting — and it is much cheaper to learn that now.
+That is a design decision with legal consequences and it is **not settled**. It is
+written up as **ADR-0013** and is with Folahan. If the answer comes back "delete the
+row", every append-only guarantee in the codebase needs revisiting — and it is much
+cheaper to learn that now.
+
+The numbers, since they are what make the choice concrete: twenty-six of the
+twenty-eight models holding personal data refuse deletion outright, and twenty-two of
+the thirty-four links to a person are not nullable. Neither answer is free.
 
 ### What already exists and should not be rebuilt
 
@@ -1501,7 +1505,7 @@ reversible, and running the erasure it implies is not.
 ### Step 6.5 — Erasure
 
 **Branch:** `feature/POS-6.5-erasure`
-**Depends on:** 6.4, and an ADR answering the question above
+**Depends on:** 6.4, and **ADR-0013**, which is open
 
 **Build**
 - Erasure of personal data whose retention period has run out
