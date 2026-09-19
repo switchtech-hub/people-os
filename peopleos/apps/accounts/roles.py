@@ -209,6 +209,11 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "compliance.view_statutoryobligation",
         "compliance.view_obligationinstance",
         "compliance.change_obligationinstance",
+        # The retention schedule. Reading it is one thing; the answers in it
+        # are legal judgements, so recording one is a separate grant that the
+        # Executive Director deliberately does not hold.
+        "compliance.view_retentionrule",
+        "compliance.change_retentionrule",
         "leave.add_approvaldelegation",
         "people.view_employment",
         "people.add_employment",
@@ -285,6 +290,7 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         # everywhere else.
         "compliance.view_statutoryobligation",
         "compliance.view_obligationinstance",
+        "compliance.view_retentionrule",
     ),
 }
 

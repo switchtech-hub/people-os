@@ -5,7 +5,7 @@ from typing import Any
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
-from peopleos.apps.compliance.models import Policy
+from peopleos.apps.compliance.models import Policy, RetentionRule
 from peopleos.apps.documents.validators import validate_upload
 from peopleos.apps.people.forms import BootstrapFormMixin
 
@@ -103,3 +103,25 @@ class AttachReceiptForm(BootstrapFormMixin, forms.Form):
         upload = self.cleaned_data["receipt"]
         validate_upload(upload)
         return upload
+
+
+class RetentionRuleForm(BootstrapFormMixin, forms.ModelForm):
+    """Recording a retention period, once somebody qualified has said one.
+
+    ``record_type`` is not on the form. The list of what the Group holds is
+    structural and comes from the codebase; what is editable here is the answer,
+    not the question.
+    """
+
+    class Meta:
+        model = RetentionRule
+        fields = ["purpose", "lawful_basis", "basis", "years", "authority"]
+
+    def clean(self) -> dict:
+        cleaned = super().clean()
+        if cleaned.get("years") is not None and not cleaned.get("basis"):
+            self.add_error(
+                "basis",
+                _("Say when the clock starts. A number of years with no starting point is not a rule."),
+            )
+        return cleaned

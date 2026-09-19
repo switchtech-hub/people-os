@@ -14,22 +14,24 @@ from typing import Any
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.core.exceptions import ValidationError
+from django.db.models import QuerySet
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.utils import timezone
 from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
-from django.views.generic import DetailView, FormView, TemplateView, View
+from django.views.generic import DetailView, FormView, TemplateView, UpdateView, View
 
-from peopleos.apps.compliance import register, services
+from peopleos.apps.compliance import register, retention, services
 from peopleos.apps.compliance.forms import (
     AttachReceiptForm,
     PolicyForm,
     PublishVersionForm,
     RecordFilingForm,
     RecordOnBehalfForm,
+    RetentionRuleForm,
 )
-from peopleos.apps.compliance.models import ObligationInstance, Policy, PolicyVersion
+from peopleos.apps.compliance.models import ObligationInstance, Policy, PolicyVersion, RetentionRule
 
 
 class PolicyLibraryView(LoginRequiredMixin, PermissionRequiredMixin, TemplateView):
@@ -358,3 +360,46 @@ class ReceiptDownloadView(LoginRequiredMixin, PermissionRequiredMixin, FilingSco
         )
         response["X-Content-Type-Options"] = "nosniff"
         return response
+
+
+class RetentionScheduleView(LoginRequiredMixin, PermissionRequiredMixin, TemplateView):
+    """What the Group holds, why, and for how long.
+
+    **This page erases nothing and neither does anything behind it.** It is a
+    projection: being able to ask what a retention period would destroy, on a
+    date years away, before anything acts on it. Step 6.5 acts, and only after
+    ADR-0013 is answered.
+
+    The unanswered rows lead, because the page is a list of questions until it
+    stops being one.
+    """
+
+    template_name = "compliance/retention.html"
+    permission_required = "compliance.view_retentionrule"
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        context.update(retention.projection())
+        return context
+
+
+class RetentionRuleUpdateView(LoginRequiredMixin, PermissionRequiredMixin, UpdateView):
+    """Write down an answer somebody qualified has given."""
+
+    template_name = "compliance/policy_form.html"
+    permission_required = "compliance.change_retentionrule"
+    form_class = RetentionRuleForm
+    context_object_name = "rule"
+
+    def get_queryset(self) -> QuerySet:
+        return RetentionRule.objects.all()
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        context["heading"] = f"{_('Retention')}: {self.object}"
+        return context
+
+    def form_valid(self, form):  # type: ignore[no-untyped-def]
+        form.save()
+        messages.success(self.request, _("Recorded. Nothing has been erased and nothing will be until 6.5."))
+        return redirect("compliance.RetentionScheduleView")

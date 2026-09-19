@@ -1,0 +1,126 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Retention" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "Retention schedule" %}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4 mb-3 border-warning">
+    <h2 class="h6 mb-1">{% trans "Nothing on this page erases anything" %}</h2>
+    <p class="text-muted small mb-0">
+      {% trans "This is what the Group holds and how long it says it keeps it. Acting on it is a separate step that has not been built, and will not be until somebody has answered whether deleting means deleting." %}
+    </p>
+  </div>
+
+  {% if unanswered %}
+    <div class="card bg-white p-4 mb-3">
+      <h2 class="h6 mb-1">{% trans "Nobody has said how long these are kept" %}</h2>
+      <p class="text-muted small">
+        {% trans "Six years and seven years are both ordinary, and a file destroyed a year early is evidence the Group no longer has. There is no default and there must not be one." %}
+      </p>
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th>{% trans "Kind of record" %}</th><th>{% trans "Why it is held" %}</th><th></th></tr></thead>
+        <tbody>
+          {% for row in unanswered %}
+            <tr>
+              <td>{{ row.label }}</td>
+              <td class="small">
+                {% if row.rule.purpose %}{{ row.rule.purpose }}
+                {% else %}<span class="text-muted">{% trans "not recorded" %}</span>{% endif %}
+              </td>
+              <td class="text-end">
+                {% if perms.compliance.change_retentionrule and row.rule %}
+                  <a href="{% url 'compliance.RetentionRuleUpdateView' row.rule.pk %}">{% trans "Record an answer" %}</a>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+
+  <div class="card bg-white p-4 mb-3">
+    <h2 class="h6 mb-3">{% trans "The schedule" %}</h2>
+    <table class="table table-sm align-middle mb-0">
+      <thead>
+        <tr>
+          <th>{% trans "Kind of record" %}</th><th>{% trans "Lawful basis" %}</th>
+          <th>{% trans "Kept for" %}</th><th>{% trans "From" %}</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in schedule %}
+          <tr>
+            <td>{{ row.label }}</td>
+            <td class="small">
+              {% if row.rule.lawful_basis %}{{ row.rule.get_lawful_basis_display }}
+              {% else %}<span class="text-muted">{% trans "not recorded" %}</span>{% endif %}
+            </td>
+            <td class="text-nowrap">
+              {% if row.rule.years %}
+                {% blocktrans trimmed count years=row.rule.years %}{{ years }} year{% plural %}{{ years }} years{% endblocktrans %}
+              {% else %}
+                <span class="badge text-bg-warning">{% trans "nobody has said" %}</span>
+              {% endif %}
+            </td>
+            <td class="small">
+              {% if row.rule.basis %}{{ row.rule.get_basis_display }}{% else %}&mdash;{% endif %}
+            </td>
+            <td class="text-end">
+              {% if perms.compliance.change_retentionrule and row.rule %}
+                <a href="{% url 'compliance.RetentionRuleUpdateView' row.rule.pk %}">{% trans "Edit" %}</a>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if document_types_without_a_period %}
+    <div class="card bg-white p-4 mb-3">
+      <h2 class="h6 mb-1">{% trans "Document types with no period" %}</h2>
+      <p class="text-muted small">
+        {% trans "These carry their own retention fields, recorded when HR defines the type. They are still empty." %}
+      </p>
+      <p class="small mb-0">
+        {% for type in document_types_without_a_period %}{{ type.name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+      </p>
+    </div>
+  {% endif %}
+
+  <div class="card bg-white p-4">
+    <h2 class="h6 mb-1">{% trans "What the rules would mean" %}</h2>
+    <p class="text-muted small">
+      {% blocktrans trimmed with today=on|date:"j M Y" horizon=horizon|date:"j M Y" %}
+        Who would fall out of retention today ({{ today }}), and by {{ horizon }}. Nothing is erased;
+        this is so that a period can be seen before it is acted on.
+      {% endblocktrans %}
+    </p>
+    {% if erasable_today or erasable_at_horizon %}
+      {% for row in erasable_today %}
+        <div class="border-top pt-3 mt-3">
+          <strong>{{ row.rule }}</strong>
+          <span class="text-muted small">&middot; {% trans "already out of retention" %}</span>
+          <br><span class="small">
+            {% for person in row.people %}{{ person.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+          </span>
+        </div>
+      {% endfor %}
+      {% for row in erasable_at_horizon %}
+        <div class="border-top pt-3 mt-3">
+          <strong>{{ row.rule }}</strong>
+          <span class="text-muted small">
+            &middot; {% blocktrans trimmed with date=horizon|date:"j M Y" %}by {{ date }}{% endblocktrans %}
+          </span>
+          <br><span class="small">
+            {% for person in row.people %}{{ person.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+          </span>
+        </div>
+      {% endfor %}
+    {% else %}
+      <p class="text-muted small mb-0">
+        {% trans "Nothing, because no period has been recorded against anybody who has left." %}
+      </p>
+    {% endif %}
+  </div>
+{% endblock %}

@@ -473,3 +473,69 @@ class TestTheReceipt:
         _signed_in(client, roles.EXECUTIVE_DIRECTOR)
 
         assert client.get(reverse("compliance.AttachReceiptView", args=[instance.pk])).status_code == 403
+
+
+# --- The retention schedule -------------------------------------------------
+#
+# Reading it is HR, Finance and the Executive Director. Recording an answer is a
+# separate grant, because the answers are legal judgements rather than
+# administration - and the Executive Director, who reads everything and changes
+# nothing, deliberately does not hold it.
+
+
+class TestTheRetentionSchedule:
+    URL = "compliance.RetentionScheduleView"
+
+    def test_an_anonymous_visitor_is_sent_to_sign_in(self, client):
+        response = client.get(reverse(self.URL))
+
+        assert response.status_code == 302
+        assert "/accounts/login/" in response["Location"]
+
+    @pytest.mark.parametrize("role", [roles.EMPLOYEE, roles.TEAM_LEAD, roles.FINANCE])
+    def test_staff_managers_and_finance_may_not_read_it(self, client, role):
+        _signed_in(client, role)
+
+        assert client.get(reverse(self.URL)).status_code == 403
+
+    @pytest.mark.parametrize("role", [roles.HR, roles.EXECUTIVE_DIRECTOR])
+    def test_hr_and_the_director_may(self, client, role):
+        _signed_in(client, role)
+
+        assert client.get(reverse(self.URL)).status_code == 200
+
+    def test_the_director_reads_it_and_cannot_record_an_answer(self, client):
+        from peopleos.apps.compliance.choices import RecordType
+        from peopleos.apps.compliance.models import RetentionRule
+
+        rule = RetentionRule.objects.get(record_type=RecordType.LEAVE)
+        _signed_in(client, roles.EXECUTIVE_DIRECTOR)
+
+        assert client.get(reverse(self.URL)).status_code == 200
+        assert client.get(reverse("compliance.RetentionRuleUpdateView", args=[rule.pk])).status_code == 403
+
+    def test_hr_can(self, client):
+        from peopleos.apps.compliance.choices import RecordType
+        from peopleos.apps.compliance.models import RetentionRule
+
+        rule = RetentionRule.objects.get(record_type=RecordType.LEAVE)
+        _signed_in(client, roles.HR)
+
+        assert client.get(reverse("compliance.RetentionRuleUpdateView", args=[rule.pk])).status_code == 200
+
+    @pytest.mark.parametrize("role", [roles.EMPLOYEE, roles.TEAM_LEAD, roles.FINANCE])
+    def test_nobody_else_can_record_one(self, client, role):
+        from peopleos.apps.compliance.choices import RecordType
+        from peopleos.apps.compliance.models import RetentionRule
+
+        rule = RetentionRule.objects.get(record_type=RecordType.LEAVE)
+        _signed_in(client, role)
+
+        response = client.post(
+            reverse("compliance.RetentionRuleUpdateView", args=[rule.pk]),
+            {"purpose": "", "lawful_basis": "", "basis": "AFTER_EXIT", "years": "6", "authority": ""},
+        )
+
+        assert response.status_code == 403
+        rule.refresh_from_db()
+        assert rule.years is None

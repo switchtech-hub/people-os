@@ -614,3 +614,39 @@ names to attnames. Worst kind of failure for a control like this: everything loo
   `documents/0004_alter_expiryalert_kind.py` (the new `ExpiryKind` value; a label
   change, no data change). Nothing existing is rewritten.
 - Backwards compatible: yes.
+
+
+## POS-6.4 — The retention schedule and lawful basis
+
+- Adds `RetentionRule`: one row per kind of personal data the Group holds, carrying
+  both the retention period and the lawful basis it is processed under. Two things on
+  one row deliberately — the Act wants a record of processing activities and a
+  retention schedule, and they are the same list looked at twice. Keeping them apart
+  would mean two lists that drift.
+- **Every judgement field starts empty and there is no default.** Six years and seven
+  years are both ordinary for employment records, and a file destroyed a year early is
+  evidence the Group no longer has in a dispute it did not know was coming. The
+  migration seeds thirteen rows, all blank: it creates the list of questions, not the
+  answers.
+- `clean()` refuses a number of years with no starting point. Seven years after issue
+  and seven after somebody leaves are different dates, sometimes by decades.
+- **`retention.RECORD_TYPE_OF` maps models to record types, and a test walks every
+  model with a link to a person or an account and fails when one is not on it.** When
+  Stage 7 adds `Case` and `CaseEvent`, that test fails until somebody has said what
+  kind of record they are. A record type nobody mapped is personal data nobody is
+  counting. `django.contrib.admin.LogEntry` is mapped rather than excluded — it
+  records which of our people did what, and the Act does not care whose library made
+  the table.
+- Audit columns are excluded from that scan. `created_user` is on every row in the
+  system and says who typed it, not whose data it is; counting it would make the
+  schedule a list of every table in the codebase.
+- **Nothing in this step deletes or anonymises anything**, and several tests exist only
+  to prove it. The projection answers "who would fall out of retention on this date"
+  for dates years away, so a period can be seen before it is acted on. Erasure is 6.5
+  and waits on ADR-0013.
+- The projection measures from somebody's **last** leaving date. A rehire whose first
+  stint ended in 2019 has not left, and counting them would be the worst error this
+  module could make.
+- Migrations `compliance/0005_retentionrule.py` and `0006_seed_retention_rules.py`.
+  Nothing existing is touched.
+- Backwards compatible: yes.

@@ -5,8 +5,14 @@ import datetime as dt
 import factory
 import factory.django
 
-from peopleos.apps.compliance.choices import Cadence, DeadlineRule
-from peopleos.apps.compliance.models import ObligationInstance, Policy, PolicyVersion, StatutoryObligation
+from peopleos.apps.compliance.choices import Cadence, DeadlineRule, RecordType
+from peopleos.apps.compliance.models import (
+    ObligationInstance,
+    Policy,
+    PolicyVersion,
+    RetentionRule,
+    StatutoryObligation,
+)
 
 
 class PolicyFactory(factory.django.DjangoModelFactory):
@@ -65,3 +71,11 @@ class ObligationInstanceFactory(factory.django.DjangoModelFactory):
     # ends before it begins - which the check constraint rightly refuses.
     period_end = factory.LazyAttribute(lambda o: _last_day_of_month(o.period_start))
     due_on = factory.LazyAttribute(lambda o: _last_day_of_month(o.period_start) + dt.timedelta(days=10))
+
+
+class RetentionRuleFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = RetentionRule
+        django_get_or_create = ("record_type",)
+
+    record_type = RecordType.LEAVE

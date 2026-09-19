@@ -39,3 +39,48 @@ class DeadlineRule(models.TextChoices):
 class FilingStatus(models.TextChoices):
     DUE = "DUE", _("not filed")
     FILED = "FILED", _("filed")
+
+
+class RecordType(models.TextChoices):
+    """A kind of personal data the Group holds.
+
+    Coarser than a model on purpose. "Leave" is one thing to a person asking how
+    long their leave history is kept, and three tables to this codebase, and the
+    answer they need is about the first. The mapping from models to these lives
+    in ``retention.RECORD_TYPE_OF`` and is checked by a test, so a model added in
+    a later stage cannot quietly escape the schedule.
+    """
+
+    STAFF_RECORD = "STAFF_RECORD", _("the staff record itself")
+    EMPLOYMENT = "EMPLOYMENT", _("employment, pay and assignments")
+    CHANGE_REQUEST = "CHANGE_REQUEST", _("requests to change a record")
+    ACCOUNT = "ACCOUNT", _("accounts and access")
+    ACCESS_LOG = "ACCESS_LOG", _("the log of who read what")
+    DOCUMENT = "DOCUMENT", _("documents in the vault")
+    LEAVE = "LEAVE", _("leave requests and balances")
+    CHECKLIST = "CHECKLIST", _("joining and leaving checklists")
+    PROBATION = "PROBATION", _("probation standards and decisions")
+    EXIT_INTERVIEW = "EXIT_INTERVIEW", _("exit interviews")
+    ASSET_ISSUE = "ASSET_ISSUE", _("equipment issued to somebody")
+    ACKNOWLEDGEMENT = "ACKNOWLEDGEMENT", _("policy acknowledgements")
+    STATUTORY_FILING = "STATUTORY_FILING", _("who filed a statutory return")
+
+
+class LawfulBasis(models.TextChoices):
+    """Why the Group is allowed to hold it at all.
+
+    Section 25 of the Nigeria Data Protection Act 2023. Recorded per record type
+    because the Act requires it and because the answer differs: a bank account is
+    held to perform the contract, PAYE details because the law says so, and a
+    photograph on an ID card because somebody agreed to it.
+
+    **Which one applies to what is a legal judgement, not a technical one.**
+    Every row starts blank.
+    """
+
+    CONSENT = "CONSENT", _("they consented")
+    CONTRACT = "CONTRACT", _("performing the contract of employment")
+    LEGAL_OBLIGATION = "LEGAL_OBLIGATION", _("a legal obligation on the Group")
+    VITAL_INTERESTS = "VITAL_INTERESTS", _("somebody's vital interests")
+    PUBLIC_INTEREST = "PUBLIC_INTEREST", _("a task in the public interest")
+    LEGITIMATE_INTERESTS = "LEGITIMATE_INTERESTS", _("the Group's legitimate interests")

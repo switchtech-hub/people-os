@@ -22,8 +22,16 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from peopleos.apps.compliance.choices import AcknowledgementSource, Cadence, DeadlineRule, FilingStatus
+from peopleos.apps.compliance.choices import (
+    AcknowledgementSource,
+    Cadence,
+    DeadlineRule,
+    FilingStatus,
+    LawfulBasis,
+    RecordType,
+)
 from peopleos.apps.compliance.storage import receipt_upload_to, upload_to
+from peopleos.apps.documents.choices import RetentionBasis
 from peopleos.apps.people.choices import ContractType
 from peopleos.lib.models import ProjectBaseModel
 from peopleos.lib.models.effective import EffectiveDatedModel
@@ -447,3 +455,78 @@ class ObligationInstance(ProjectBaseModel):
 
     def days_overdue(self, on: dt.date) -> int:
         return max((on - self.due_on).days, 0) if self.is_overdue(on) else 0
+
+
+class RetentionRule(ProjectBaseModel):
+    """How long one kind of personal data is kept, and why it is held at all.
+
+    Two things on one row, deliberately. The Act wants a record of processing
+    activities - what is held, for what purpose, on what lawful basis - and a
+    retention schedule. They are the same list looked at twice, and keeping them
+    apart would mean two lists that drift.
+
+    **Every field that is a judgement starts empty, and stays empty until
+    somebody qualified says otherwise.** Six years and seven years are both
+    ordinary for employment records, and a file destroyed a year early is not a
+    tidy-up: it is evidence the Group no longer has in a dispute it did not know
+    was coming. There is no default and there must not be one.
+    """
+
+    record_type = models.CharField(
+        max_length=20, choices=RecordType.choices, unique=True, verbose_name=_("kind of record")
+    )
+    purpose = models.CharField(
+        max_length=255,
+        blank=True,
+        verbose_name=_("why it is held"),
+        help_text=_("In a sentence somebody outside HR would understand."),
+    )
+    lawful_basis = models.CharField(
+        max_length=24, choices=LawfulBasis.choices, blank=True, verbose_name=_("lawful basis")
+    )
+    basis = models.CharField(
+        max_length=20,
+        choices=RetentionBasis.choices,
+        blank=True,
+        verbose_name=_("the clock starts"),
+        help_text=_("Seven years after issue and seven years after somebody leaves are different dates."),
+    )
+    years = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        verbose_name=_("kept for (years)"),
+        help_text=_("Empty means nobody has said. It does not mean forever, and it does not mean zero."),
+    )
+    authority = models.CharField(
+        max_length=255,
+        blank=True,
+        verbose_name=_("what that rests on"),
+        help_text=_("The statute, the contract clause or the advice this period comes from."),
+    )
+
+    immutable_fields = ("record_type",)
+
+    class Meta:
+        verbose_name = _("retention rule")
+        verbose_name_plural = _("retention rules")
+        ordering = ["record_type"]
+
+    def __str__(self) -> str:
+        return self.get_record_type_display()
+
+    def can_be_deleted(self) -> bool:
+        """The schedule is the list of what the Group holds. Removing a row
+        does not stop it holding the thing."""
+        return False
+
+    def clean(self) -> None:
+        super().clean()
+        if self.years is not None and not self.basis:
+            raise ValidationError(
+                {"basis": _("Say when the clock starts. A number of years with no starting point is not a rule.")}
+            )
+
+    @property
+    def is_answered(self) -> bool:
+        """Whether somebody has actually said how long this is kept."""
+        return self.years is not None and bool(self.basis)
