@@ -84,6 +84,10 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         # alerts already write to them. Reading it is theirs; recording the
         # decision is HR's until somebody says otherwise - see ADR-0012.
         "lifecycle.view_probation",
+        # What their own team is holding, so a manager chasing a laptop does not
+        # have to ask HR. Reading only: issuing and taking back are HR's.
+        "assets.view_asset",
+        "assets.view_assetissue",
         "core.view_department",
         "core.view_location",
         # Name, role and department for their own team. Deliberately no contact,
@@ -166,6 +170,14 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "lifecycle.view_exitinterview",
         "accounts.change_user",
         "accounts.view_accessrevocation",
+        # The asset register. There is no technology role yet - Assignee.IT
+        # falls to HR - so HR holds all of it. When one exists, these move.
+        "assets.view_asset",
+        "assets.add_asset",
+        "assets.change_asset",
+        "assets.view_assetissue",
+        "assets.add_assetissue",
+        "assets.change_assetissue",
         "leave.add_approvaldelegation",
         "people.view_employment",
         "people.add_employment",

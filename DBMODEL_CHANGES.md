@@ -483,3 +483,40 @@ names to attnames. Worst kind of failure for a control like this: everything loo
   `lifecycle/0005_alter_checklistitem_action_and_more.py` (the two new action values)
   and `lifecycle/0006_exitinterview.py`. Nothing existing is rewritten.
 - Backwards compatible: yes.
+
+
+## POS-5.5 — Assets
+
+- Adds the `assets` app: `Asset` and `AssetIssue`, plus a `RETURN_ASSETS` value on
+  `ItemAction` so a leaving checklist can block on equipment still out.
+- **Its own app, not part of `lifecycle`.** The register is a first-class thing with
+  its own pages and permissions; the dependency runs `lifecycle` → `assets`, which
+  keeps `assets` a leaf over `people` and `core`.
+- **Condition is never a column somebody edits.** `Asset.condition_when_registered`
+  is immutable, and every later reading lives on an `AssetIssue` as
+  `condition_at_issue` / `condition_at_return`. `last_known_condition()` derives from
+  the most recent return. A mutable condition field cannot say when it was last true.
+- **One holder at a time, enforced by the database.** A partial `UniqueConstraint` on
+  `asset` where `returned_on IS NULL`, not the service alone: a race between two HR
+  screens must not be the thing that decides who has the laptop.
+- `AssetQuerySet.issued()` uses `Exists` rather than
+  `filter(issues__returned_on__isnull=True)`. The second turns the join into a LEFT
+  OUTER JOIN and matches every asset that was *never* issued as well, so a register
+  of two laptops with one out would report both as out.
+- **Nothing is deleted.** `written_off_on` + `write_off_reason` mark it, and
+  `can_be_deleted()` is `False` on both models. A laptop that was stolen is not an
+  absence in the register.
+- `cross_entity_reason` records - rather than prevents - issuing an asset to somebody
+  who does not work for the owning entity. The register is built around people split
+  across entities, so refusing outright would be wrong half the time and worked
+  around by registering the laptop to the wrong company. The criterion is that it
+  does not happen *silently*.
+- The entity question is asked **as at the issue date**, not as at today. Asked of
+  today, every asset a leaver still holds would look as though it was issued across a
+  boundary, putting a spurious explanation on the record of exactly the people the
+  register exists to chase.
+- Migrations `assets/0001_initial.py` and
+  `lifecycle/0007_alter_checklistitem_action_and_more.py` (the new action value).
+- No admin for assets, deliberately: issuing and returning carry rules the admin
+  would walk straight past, and the register's value is entirely in those being true.
+- Backwards compatible: yes.

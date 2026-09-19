@@ -30,6 +30,9 @@
       <a href="{% url 'lifecycle.OffboardingView' %}" class="{% if request.resolver_match.url_name == 'lifecycle.OffboardingView' %}active{% endif %}">{% trans "Offboarding" %}</a>
       <a href="{% url 'lifecycle.ChecklistListView' %}" class="{% if request.resolver_match.url_name == 'lifecycle.ChecklistListView' %}active{% endif %}">{% trans "Checklists" %}</a>
     {% endif %}
+    {% if perms.assets.view_asset %}
+      <a href="{% url 'assets.AssetListView' %}" class="{% if request.resolver_match.url_name == 'assets.AssetListView' %}active{% endif %}">{% trans "Assets" %}</a>
+    {% endif %}
     {% if perms.lifecycle.view_probation %}
       <a href="{% url 'lifecycle.ProbationListView' %}" class="{% if request.resolver_match.url_name == 'lifecycle.ProbationListView' %}active{% endif %}">{% trans "Probation" %}</a>
     {% endif %}

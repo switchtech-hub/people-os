@@ -1,0 +1,55 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Assets" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "Assets" %}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4">
+    {% if perms.assets.add_asset %}
+      <div class="mb-3">
+        <a class="btn btn-sm btn-primary" href="{% url 'assets.AssetCreateView' %}">{% trans "Register an asset" %}</a>
+      </div>
+    {% endif %}
+    {% if rows %}
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th>{% trans "Asset" %}</th><th>{% trans "Owned by" %}</th>
+            <th>{% trans "Who has it" %}</th><th>{% trans "Condition" %}</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr{% if row.asset.is_written_off %} class="text-muted"{% endif %}>
+              <td>
+                {{ row.asset.description }}
+                <span class="text-muted small">&middot; {{ row.asset.identifier }}</span>
+                {% if row.asset.is_written_off %}
+                  <br><span class="badge text-bg-light">{{ row.asset.get_write_off_reason_display }}
+                    {{ row.asset.written_off_on|date:"j M Y" }}</span>
+                {% endif %}
+              </td>
+              <td class="small">{{ row.asset.entity.name }}</td>
+              <td>
+                {% if row.held_by %}
+                  {{ row.held_by.person.display_name }}
+                  <span class="text-muted small">&middot; {% trans "since" %} {{ row.held_by.issued_on|date:"j M Y" }}</span>
+                  {% if row.held_by.cross_entity_reason %}
+                    <br><span class="text-muted small">{% trans "crosses an entity" %}: {{ row.held_by.cross_entity_reason }}</span>
+                  {% endif %}
+                {% elif not row.asset.is_written_off %}
+                  <span class="text-muted small">{% trans "on the shelf" %}</span>
+                {% else %}
+                  <span class="text-muted small">&mdash;</span>
+                {% endif %}
+              </td>
+              <td class="small">{{ row.asset.get_category_display }} &middot; {{ row.condition|lower }}</td>
+              <td class="text-end"><a href="{% url 'assets.AssetDetailView' row.asset.pk %}">{% trans "Open" %}</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "Nothing on the register yet." %}</p>
+    {% endif %}
+  </div>
+{% endblock %}

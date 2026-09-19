@@ -1,0 +1,53 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{{ person.display_name }} · {% trans "Assets" %}{% endblock %}
+{% block page_title %}{% trans "Assets" %}: {{ person.display_name }}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4 mb-3">
+    <h2 class="h6 mb-3">{% trans "Still holding" %}</h2>
+    {% if outstanding %}
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr><th>{% trans "Asset" %}</th><th>{% trans "Owned by" %}</th><th>{% trans "Since" %}</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for held in outstanding %}
+            <tr>
+              <td>{{ held.asset.description }} <span class="text-muted small">&middot; {{ held.asset.identifier }}</span></td>
+              <td class="small">{{ held.asset.entity.name }}</td>
+              <td class="text-nowrap">{{ held.issued_on|date:"j M Y" }}</td>
+              <td class="text-end">
+                {% if perms.assets.change_assetissue %}
+                  <a href="{% url 'assets.ReturnAssetView' held.asset.pk %}">{% trans "Take it back" %}</a>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "Nothing outstanding." %}</p>
+    {% endif %}
+  </div>
+
+  {% if history %}
+    <div class="card bg-white p-4">
+      <h2 class="h6 mb-3">{% trans "Returned" %}</h2>
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr><th>{% trans "Asset" %}</th><th>{% trans "Out" %}</th><th>{% trans "Back" %}</th><th>{% trans "Condition back" %}</th></tr>
+        </thead>
+        <tbody>
+          {% for held in history %}
+            <tr>
+              <td>{{ held.asset.description }}</td>
+              <td class="text-nowrap">{{ held.issued_on|date:"j M Y" }}</td>
+              <td class="text-nowrap">{{ held.returned_on|date:"j M Y" }}</td>
+              <td class="small">{{ held.get_condition_at_return_display }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+{% endblock %}

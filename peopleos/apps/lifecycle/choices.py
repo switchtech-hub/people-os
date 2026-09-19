@@ -49,6 +49,7 @@ class ItemAction(models.TextChoices):
     ISSUE_LOGIN = "ISSUE_LOGIN", _("an account for them to sign in with")
     REVOKE_ACCESS = "REVOKE_ACCESS", _("their access actually being withdrawn")
     EXIT_INTERVIEW = "EXIT_INTERVIEW", _("an exit interview held, or declined")
+    RETURN_ASSETS = "RETURN_ASSETS", _("every asset they hold actually being back")
 
 
 class ProbationOutcome(models.TextChoices):

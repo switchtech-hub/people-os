@@ -175,7 +175,28 @@ def evidence_missing(item: ChecklistItem, *, filed: set[tuple] | None = None) ->
         )
     if item.action == ItemAction.EXIT_INTERVIEW:
         return _exit_interview_evidence(item)
+    if item.action == ItemAction.RETURN_ASSETS:
+        return _outstanding_asset_evidence(item)
     return None
+
+
+def _outstanding_asset_evidence(item) -> MissingEvidence | None:
+    """Equipment still out, named rather than counted.
+
+    "Two assets outstanding" sends somebody to another screen to find out which.
+    The whole reason the register sits inside offboarding is that the laptop is
+    only ever thought about on the way out, so the step says which laptop.
+    """
+    from peopleos.apps.assets import services as asset_services
+
+    outstanding = asset_services.outstanding_for(item.checklist.person)
+    if not outstanding:
+        return None
+    return MissingEvidence(
+        code="assets_outstanding",
+        message=_("Still out: %(assets)s.") % {"assets": ", ".join(str(held.asset) for held in outstanding)},
+        url=reverse("assets.PersonAssetsView", args=[item.checklist.person_id]),
+    )
 
 
 def _access_is_gone(item) -> bool:

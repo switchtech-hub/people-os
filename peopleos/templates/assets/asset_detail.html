@@ -1,0 +1,72 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{{ asset.description }} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{{ asset.description }}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4 mb-3">
+    <p class="mb-2 small">
+      {{ asset.get_category_display }} &middot; {{ asset.identifier }} &middot; {{ asset.entity.name }}
+      {% if asset.acquired_on %}&middot; {% trans "acquired" %} {{ asset.acquired_on|date:"j M Y" }}{% endif %}
+      <br>
+      {% trans "Condition when anybody last looked" %}: {{ condition|lower }}.
+      {% if held_by %}
+        <br>{% blocktrans trimmed with name=held_by.person.display_name date=held_by.issued_on|date:"j M Y" %}
+          With {{ name }} since {{ date }}.
+        {% endblocktrans %}
+      {% elif not asset.is_written_off %}
+        <br>{% trans "On the shelf." %}
+      {% endif %}
+      {% if asset.is_written_off %}
+        <br><span class="badge text-bg-light">
+          {{ asset.get_write_off_reason_display }} &middot; {{ asset.written_off_on|date:"j M Y" }}
+        </span>
+        {% if asset.write_off_note %}<br><span class="small">{{ asset.write_off_note }}</span>{% endif %}
+      {% endif %}
+    </p>
+    {% if not asset.is_written_off %}
+      <div class="d-flex gap-2">
+        {% if held_by and perms.assets.change_assetissue %}
+          <a class="btn btn-sm btn-primary" href="{% url 'assets.ReturnAssetView' asset.pk %}">{% trans "Take it back" %}</a>
+        {% elif not held_by and perms.assets.add_assetissue %}
+          <a class="btn btn-sm btn-primary" href="{% url 'assets.IssueAssetView' asset.pk %}">{% trans "Issue it" %}</a>
+        {% endif %}
+        {% if perms.assets.change_asset %}
+          <a class="btn btn-sm btn-outline-secondary" href="{% url 'assets.WriteOffAssetView' asset.pk %}">{% trans "Write it off" %}</a>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="card bg-white p-4">
+    <h2 class="h6 mb-3">{% trans "Where it has been" %}</h2>
+    {% if issues %}
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th>{% trans "Held by" %}</th><th>{% trans "Out" %}</th><th>{% trans "Back" %}</th>
+            <th>{% trans "Condition out" %}</th><th>{% trans "Condition back" %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for issue in issues %}
+            <tr>
+              <td>
+                {{ issue.person.display_name }}
+                {% if issue.note %}<br><span class="text-muted small">{{ issue.note }}</span>{% endif %}
+              </td>
+              <td class="text-nowrap">{{ issue.issued_on|date:"j M Y" }}</td>
+              <td class="text-nowrap">
+                {% if issue.returned_on %}{{ issue.returned_on|date:"j M Y" }}
+                {% else %}<span class="badge text-bg-warning">{% trans "still out" %}</span>{% endif %}
+              </td>
+              <td class="small">{{ issue.get_condition_at_issue_display }}</td>
+              <td class="small">{{ issue.get_condition_at_return_display|default:"—" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "Never issued." %}</p>
+    {% endif %}
+  </div>
+{% endblock %}

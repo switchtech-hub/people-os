@@ -1,0 +1,21 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{{ heading }} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{{ heading }}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4">
+    <form method="post">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      {% for field in form %}
+        <div class="mb-3">
+          {{ field.label_tag }}
+          {{ field }}
+          {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+          {{ field.errors }}
+        </div>
+      {% endfor %}
+      <button class="btn btn-primary">{% trans "Save" %}</button>
+    </form>
+  </div>
+{% endblock %}

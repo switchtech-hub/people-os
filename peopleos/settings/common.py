@@ -50,6 +50,7 @@ PROJECT_APPS = [
     "peopleos.apps.people",
     "peopleos.apps.documents",
     "peopleos.apps.leave",
+    "peopleos.apps.assets",
     "peopleos.apps.lifecycle",
 ]
 
