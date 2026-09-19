@@ -1277,19 +1277,322 @@ every change as a roadmap edit rather than a message.
 
 # Stage 6 — Compliance
 
-**Estimate:** 8 days. **HR review: YES.**
+**Goal:** the Group can show, without preparing anything, what it told people, what
+they acknowledged, what it owes each regulator and when, how long it keeps what, and
+what it has deleted.
 
-- **6.1** `Policy` and `PolicyVersion` with version history
-- **6.2** Acknowledgement tracking — who read what, when. This is the evidence a fair-
-  hearing defence rests on
-- **6.3** The statutory obligation register, **per employing entity — three of
-  everything**: PAYE by the 10th, pension within 7 days, NHF within a month, NSITF
-  before the 16th, ITF annually by 1 April, NDPC compliance audit return by 31 March.
-  Each with an owner, a due date, a status and a filed receipt
-- **6.4** NDPA tooling: retention schedule per record type, data subject access export,
-  breach register
+**Estimate:** 12 days. **HR review: YES.** **Demo to Funso:** yes.
 
-**→ HR REVIEW MILESTONE.**
+Everything so far records what happens inside the Group. This stage records what the
+Group owes **outsiders** — a regulator, a pension administrator, an employee
+exercising a right — and that changes two things.
+
+**The deadlines are not ours to move.** A leave request sitting unanswered for a week
+is an annoyance. A PAYE remittance missed on the 10th is a penalty that compounds
+daily, per entity, whether or not anybody noticed.
+
+**The evidence is the product.** A policy nobody acknowledged is not a policy, it is a
+document. The National Industrial Court's fair-hearing doctrine turns on being able to
+show that somebody was told the rule before they broke it — which means the
+acknowledgement, not the policy, is the thing being built.
+
+### Before you start — what only other people can answer
+
+| Question | Who | Blocks |
+|---|---|---|
+| Which policies exist today, where they live, and which are current | Phibi | 6.1 |
+| Who has to acknowledge which policy, and on what trigger — joining, a new version, annually | Phibi | 6.2 |
+| Whether acknowledgement is recorded anywhere today, and how | Phibi | 6.2 |
+| Who actually files each statutory return, for each of the three entities | Victory | 6.3 |
+| Which returns have been filed this year, per entity, and where the receipts are | Victory | 6.3 |
+| Retention period per record type — a legal question, not an HR preference | Folahan, with legal advice | 6.4 |
+| Whether "delete" means delete, or anonymise and keep the shape | Folahan, with legal advice | 6.5 |
+| Whether the Group has appointed a Data Protection Officer | Folahan | 6.7 |
+
+**Do not invent a retention period.** Six years and seven years are both ordinary for
+employment records, and a file destroyed a year early is not a tidy-up: it is evidence
+the Group no longer has in a dispute it did not know was coming.
+
+### The decision this stage turns on
+
+**Everything in this system is append-only, and the NDPA requires deletion.** Those
+two statements are in direct conflict and Step 6.5 is where they meet.
+
+`AccessLog`, `ProbationDecision`, `AssetIssue`, `Document`, `LeaveLedgerEntry` and the
+rest were all built so that nothing is ever removed — that is the property the whole
+thing rests on. The Act says personal data may not be kept longer than the purpose
+requires. Both cannot be satisfied by the same row.
+
+**The resolution is that they are different facts.** "Somebody read Ada's file on 3
+March" and "that somebody was Chidi and the file was Ada's" are separable: the first
+is the audit trail, the second is the personal data. Erasure under 6.5 must remove the
+second and keep the first, so that a log which says *a read happened* survives a log
+which can say *whose*.
+
+That is a design decision with legal consequences and it is **not settled**. Record it
+as an ADR before 6.5 is written, and get it in front of Folahan with advice. If the
+answer comes back "delete the row", every append-only guarantee in the codebase needs
+revisiting — and it is much cheaper to learn that now.
+
+### What already exists and should not be rebuilt
+
+- `DocumentType.retention_basis` and `retention_years` already exist and are recorded
+  at Step 3.1. They are blank on every seeded type because nobody has answered. 6.4
+  fills them in and gives them somewhere to be read from; it does not add the fields.
+- The alert engine in `documents/alerts.py` already turns "a date, a threshold and a
+  recipient" into idempotent email with a record of having sent it. **A statutory
+  deadline is that shape.** 6.3 adds a source function to `SOURCES`; it does not build
+  a second reminder system.
+- `AccessLog` already records who read what. 6.6 reads it; it does not extend it.
+- `Entity.is_legal_employer` already separates the three filers from the Group itself.
+
+---
+
+### Step 6.1 — Policies and their versions
+
+**Branch:** `feature/POS-6.1-policies`
+**Depends on:** Stage 3 (the vault)
+
+**Build**
+- `Policy`: a named thing that persists across rewrites — "Disciplinary procedure"
+- `PolicyVersion`: the document itself, with a version, an effective date and the file
+  in the vault
+- A policy library HR maintains and everybody can read
+- Superseding a version, never replacing it
+
+**Why two models rather than one.** The question asked in a dispute is "what did the
+policy say in March", not "what does it say now". One model with an editable file
+answers only the second, and answers it in a way that looks authoritative.
+
+**Things that will go wrong here**
+- **A version with no effective date** is a document nobody can place in time. It is
+  the whole point of the model and it must not be optional.
+- **Two versions in force at once.** Effective-dating needs the same treatment
+  `SalaryRecord` got: the outgoing one closes the day before the new one opens, so no
+  date falls in both or in neither.
+- **The current version is a query, not a flag.** A boolean gets out of step the first
+  time somebody backdates a version.
+
+**Acceptance criteria**
+- [ ] A policy keeps its history when a new version is published
+- [ ] "What was in force on this date" is answerable for any past date
+- [ ] A version cannot be published without an effective date and a file
+- [ ] No two versions of one policy are in force on the same day
+- [ ] Everybody can read the current version of every policy that applies to them
+- [ ] `view_security_tests.py` covers every view, permitted and denied
+
+---
+
+### Step 6.2 — Acknowledgements
+
+**Branch:** `feature/POS-6.2-acknowledgements`
+**Depends on:** 6.1
+
+**Build**
+- `Acknowledgement`: this person, this **version**, this moment
+- A page showing somebody what they have not yet acknowledged
+- An HR view of who has not acknowledged what, by policy and by person
+- Acknowledgement requested on the trigger Phibi specifies — joining, a new version,
+  annually, or some combination
+
+**This is the step the fair-hearing defence rests on.** Everything else in the stage is
+administration; this is evidence.
+
+**Things that will go wrong here**
+- **Acknowledging a policy rather than a version.** Somebody who agreed to the March
+  version has not agreed to the September one, and a record that cannot tell them
+  apart is worth nothing in a hearing.
+- **An acknowledgement that can be created by HR on somebody's behalf** is not an
+  acknowledgement. If a paper record has to be entered, it is a different thing and
+  should say so on its face — recorded by, on behalf of, from what evidence.
+- **A tick with no opportunity to read.** The acknowledgement should be attached to
+  having been shown the document, not to a checkbox on a form.
+- **Never deleted.** Somebody who acknowledged and later disputes it is precisely when
+  the row matters.
+
+**Acceptance criteria**
+- [ ] An acknowledgement names a version, not a policy
+- [ ] A new version makes previous acknowledgements outstanding again
+- [ ] Somebody can see what they owe and acknowledge it in one place
+- [ ] HR can see who is outstanding, by policy and by person
+- [ ] An acknowledgement entered on somebody's behalf is visibly different from one
+      they made themselves
+- [ ] Acknowledgements cannot be edited or deleted
+
+---
+
+### Step 6.3 — The statutory obligation register
+
+**Branch:** `feature/POS-6.3-statutory-register`
+**Depends on:** Stage 1 (entities)
+
+**Build**
+- `StatutoryObligation`: the kind of filing, its cadence, its deadline rule
+- `ObligationInstance`: one period, for one entity, with an owner, a due date, a status
+  and the filed receipt in the vault
+- Generation of the next period's instances from the cadence
+- A register page per entity, and one across the Group
+- Due dates into the existing alert engine
+
+**Three of everything.** CISD, GX Media House and Switch each file separately, and a
+register that reports at group level will say "done" when one entity has filed and two
+have not. Every instance belongs to exactly one entity.
+
+The deadlines are facts of Nigerian law rather than Group policy, so unlike a probation
+length they can be written down here: PAYE by the 10th of the following month, pension
+within 7 working days of paying salaries, NHF within one month, NSITF before the 16th,
+ITF annually by 1 April, NDPC compliance audit return by 31 March. **Who files each of
+them, per entity, is a fact about the Group** and is Victory's to answer.
+
+**Things that will go wrong here**
+- **A receipt is the evidence, not the status.** "Filed" with nothing attached is a
+  claim. Treat it the way Stage 5 treats a confirmation letter: the status can be
+  recorded when it happens, and it stays visibly unevidenced until the receipt is in
+  the vault.
+- **A missed deadline must not age off.** The same rule as an undecided probation: one
+  nobody filed in March is still unfiled in September, and a page that stops showing it
+  has hidden the problem rather than solved it.
+- **Weekends and public holidays.** "Within 7 working days" is not seven days, and the
+  calendar built in Stage 4 already knows the difference. Use it.
+- **Do not build a second alert system.** `SOURCES` in `documents/alerts.py` takes a
+  new function and everything below it — the sending, the recording, the idempotency —
+  is written once and already tested.
+
+**Acceptance criteria**
+- [ ] Every obligation instance belongs to exactly one legal employer
+- [ ] The group view shows three rows where three entities owe the same filing
+- [ ] A due date is worked out from the rule, using working days where the rule says so
+- [ ] An overdue filing appears on the alert engine and on a page, and stays there
+- [ ] A filing marked done with no receipt is visibly incomplete
+- [ ] Nothing is deleted; a filing corrected later supersedes rather than overwrites
+
+---
+
+### Step 6.4 — The retention schedule and lawful basis
+
+**Branch:** `feature/POS-6.4-retention-schedule`
+**Depends on:** Stage 3
+
+**Build**
+- A retention schedule per record type, read from one place rather than scattered
+- `retention_basis` and `retention_years` filled in for every document type
+- Lawful basis recorded per processing purpose, as the Act requires
+- A page showing what is due for erasure and when — **which erases nothing**
+
+**This step records the rules and acts on none of them.** That separation is deliberate
+and is the reason it is not one step with 6.5: writing down a retention period is
+reversible, and running the erasure it implies is not.
+
+**Things that will go wrong here**
+- **A default retention period.** There must not be one. A record type with no period
+  recorded is a question for Folahan, and the page should say so rather than quietly
+  applying a number somebody guessed.
+- **The clock start matters as much as the length.** Seven years after issue and seven
+  years after the employee leaves are different dates, sometimes by decades.
+
+**Acceptance criteria**
+- [ ] Every record type either has a retention rule or is visibly missing one
+- [ ] Nothing in this step deletes or anonymises anything
+- [ ] The "due for erasure" page is answerable for a future date
+- [ ] Lawful basis is recorded per purpose and is readable
+
+---
+
+### Step 6.5 — Erasure
+
+**Branch:** `feature/POS-6.5-erasure`
+**Depends on:** 6.4, and an ADR answering the question above
+
+**Build**
+- Erasure of personal data whose retention period has run out
+- An erasure log: what was erased, under which rule, when, and by what run
+- A refusal path: a record under legal hold, or attached to a live case, is not erased
+- Nothing automatic until somebody has watched it run in dry-run against real data
+
+**This is the first thing in the codebase that destroys anything.** `CLAUDE.md` says
+records are superseded, never removed, and the models are built to refuse deletion.
+This step is the single exception and it must be more auditable than the records it
+destroys, not less.
+
+**Things that will go wrong here**
+- **Erasing the audit trail along with the data.** See the decision above. If the
+  answer is anonymise, `AccessLog` keeps its row and loses its subject; if the answer
+  is delete, this step is far larger than it looks and the ADR needs to say so.
+- **A legal hold that nothing checks.** A dispute freezes retention. If there is
+  nowhere to record a hold, erasure will one day destroy the evidence in a live case.
+- **Running it on a schedule before anybody has seen it run.** Dry-run first, with a
+  report somebody reads, for at least one full cycle.
+- **Cascading deletes.** A `PROTECT` that refuses is a good outcome here. A `CASCADE`
+  discovered at this point would take rows nobody intended.
+
+**Acceptance criteria**
+- [ ] A dry run reports exactly what a live run would do, and changes nothing
+- [ ] Every erasure is logged with the rule it was made under
+- [ ] A record under legal hold is never erased, and the refusal is recorded
+- [ ] The audit trail survives erasure of the data it refers to
+- [ ] Nothing runs unattended until a dry run has been reviewed in writing
+
+---
+
+### Step 6.6 — Data subject access
+
+**Branch:** `feature/POS-6.6-subject-access`
+**Depends on:** 6.4
+
+**Build**
+- A complete export for one person: record, documents, leave, checklists, assets,
+  acknowledgements, and who has read their file
+- A record of the request, who made it, when, and when it was answered
+- The 30-day clock the Act sets, on the alert engine
+
+**Completeness is the hard part.** An export that misses a module is worse than no
+export, because it is handed over as though it were everything. Every stage that adds
+a model adds a line here, and 6.6 should fail loudly when it meets a model it does not
+know about rather than quietly omitting it.
+
+**Things that will go wrong here**
+- **Other people's data in somebody's export.** A leave approval names the approver; a
+  checklist step names who did it. Deciding what belongs to the subject and what
+  belongs to a colleague is the whole content of this step.
+- **The request itself is personal data**, and it has its own retention.
+
+**Acceptance criteria**
+- [ ] The export covers every model holding personal data, enumerated not guessed
+- [ ] A new model that nobody added to the export makes the tests fail
+- [ ] No third party's personal data appears in somebody else's export
+- [ ] A request records who asked, when, and when it was satisfied
+- [ ] An unanswered request past 30 days appears on the alert engine
+
+---
+
+### Step 6.7 — The breach register
+
+**Branch:** `feature/POS-6.7-breach-register`
+**Depends on:** none
+
+**Build**
+- `Breach`: what happened, when it was discovered, what data, how many people, what was
+  done
+- The 72-hour NDPC notification clock, from discovery rather than from occurrence
+- Whether data subjects were notified, and when
+- Visible to HR and the Executive Director only
+
+**Small and almost entirely unused, which is the point.** A register built after the
+first breach is a register written under pressure by somebody guessing what should have
+been recorded.
+
+**Acceptance criteria**
+- [ ] The 72-hour clock runs from discovery and is shown as a deadline, not a duration
+- [ ] A breach cannot be closed without recording what was done about it
+- [ ] Entries are append-only
+- [ ] Access is HR and the Executive Director. Not Finance, not team leads
+
+---
+
+**→ HR REVIEW MILESTONE.** Phibi publishes a policy, a second version of it, and
+confirms that somebody who acknowledged the first is shown as outstanding on the
+second. Victory walks the statutory register for one entity and says whether the owners
+and dates are right. Anything either of them cannot do without asking is a defect.
 
 ---
 
