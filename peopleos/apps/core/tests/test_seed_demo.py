@@ -6,6 +6,7 @@ shape the walkthrough in docs/09 describes, and it has to refuse to run
 anywhere real.
 """
 
+import datetime as dt
 import secrets
 
 from django.core.management import call_command
@@ -16,6 +17,10 @@ import pytest
 
 from peopleos.apps.accounts.models import AccessLog, User
 from peopleos.apps.accounts.roles import EXECUTIVE_DIRECTOR, FINANCE, HR, TEAM_LEAD
+from peopleos.apps.assets.models import AssetIssue
+from peopleos.apps.documents.models import Document, DocumentType
+from peopleos.apps.lifecycle.choices import ItemAction, LifecycleEvent
+from peopleos.apps.lifecycle.models import TaskTemplate
 from peopleos.apps.people.models import Assignment, Employment, Person, ProfileChangeRequest
 from peopleos.apps.people.services import data_quality_exceptions
 
@@ -182,3 +187,124 @@ class TestWhatItBuilds:
 
         assert Person.objects.count() == 16
         assert Invitation.objects.count() == 0
+
+
+class TestTheConfigurationAReviewNeeds:
+    """A review needs something to drive. An empty template list means the
+    reviewer spends the session creating configuration rather than finding out
+    whether the thing works."""
+
+    @pytest.fixture(autouse=True)
+    def _debug_on(self, settings):
+        settings.DEBUG = True
+
+    @pytest.fixture(autouse=True)
+    def _seeded(self, _debug_on):
+        call_command("seed_demo", "--password", PASSWORD)
+
+    def test_there_is_a_joining_checklist_and_a_leaving_one(self):
+        assert TaskTemplate.objects.for_event(LifecycleEvent.JOINING).count() == 1
+        assert TaskTemplate.objects.for_event(LifecycleEvent.LEAVING).count() == 1
+
+    def test_both_are_named_as_drafts(self):
+        """They are placeholders for an answer nobody has given. A template
+        that does not say so gets taken for the policy."""
+        assert all("draft" in name.lower() for name in TaskTemplate.objects.values_list("name", flat=True))
+
+    def test_the_leaving_list_carries_the_two_steps_that_cannot_be_ticked_by_hand(self):
+        """The ones the Stage 5 review turns on. Both block completion."""
+        leaving = TaskTemplate.objects.get(event=LifecycleEvent.LEAVING)
+        blocking = leaving.items.filter(blocks_completion=True)
+
+        assert {item.action for item in blocking} == {ItemAction.REVOKE_ACCESS, ItemAction.RETURN_ASSETS}
+
+    def test_the_joining_list_points_at_a_document_and_at_the_invitation_flow(self):
+        joining = TaskTemplate.objects.get(event=LifecycleEvent.JOINING)
+
+        assert joining.items.filter(document_type__name="Signed contract").exists()
+        assert joining.items.filter(action=ItemAction.ISSUE_LOGIN).exists()
+
+    def test_no_retention_period_is_invented(self):
+        """How long a file is kept after somebody leaves is a legal question
+        nobody has answered, and a number here would be read as the answer."""
+        assert not DocumentType.objects.exclude(retention_years=None).exists()
+
+    def test_no_leave_type_is_invented_either(self):
+        """Entitlement is the nine questions still with HR. The final
+        settlement showing nothing is honest; showing a plausible number is
+        not."""
+        from peopleos.apps.leave.models import LeaveType
+
+        assert LeaveType.objects.count() == 0
+
+    def test_two_assets_are_out_so_a_leaver_actually_blocks(self):
+        """An empty asset register lets the leaving checklist close without
+        ever demonstrating the thing it exists to demonstrate."""
+        assert AssetIssue.objects.outstanding().count() == 2
+
+    def test_seeding_again_after_a_reset_does_not_duplicate_the_configuration(self):
+        """The configuration survives a reset, so the second seed has to find
+        it rather than making a second copy."""
+        call_command("seed_demo", "--password", PASSWORD, "--reset")
+
+        assert TaskTemplate.objects.count() == 2
+        assert DocumentType.objects.count() == 3
+
+
+class TestResetSurvivesAReview:
+    """A reset that only removes what the seeder made works exactly once.
+
+    The second run trips over a document somebody filed, a laptop somebody
+    issued or a checklist somebody started, and leaves a half-cleared database
+    and a stack trace.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _debug_on(self, settings):
+        settings.DEBUG = True
+
+    def test_a_review_can_be_run_and_then_cleared(self):
+        from peopleos.apps.assets import services as asset_services
+        from peopleos.apps.assets.choices import Condition
+        from peopleos.apps.documents.factories import DocumentFactory
+        from peopleos.apps.lifecycle import offboarding, probation
+        from peopleos.apps.lifecycle import services as lifecycle_services
+
+        call_command("seed_demo", "--password", PASSWORD)
+        leaver = Employment.objects.filter(person__legal_name="Amara Eze").first()
+
+        # Everything a reviewer does on the way through.
+        DocumentFactory(person=leaver.person, document_type=DocumentType.objects.first())
+        probation.start_probation(
+            employment=leaver, ends_on=leaver.probation_end_date, standards=["Close the month-end"]
+        )
+        # A reviewer makes their own leaver: nobody in the demo has left, and
+        # ending an employment is half of what the review is checking.
+        from peopleos.apps.people import services as people_services
+
+        going = Employment.objects.filter(person__legal_name="Fatima Yusuf").first()
+        people_services.end_employment(employment=going, end_date=going.start_date + dt.timedelta(days=900))
+        offboarding.start_offboarding(employment=going, template=TaskTemplate.objects.get(event=LifecycleEvent.LEAVING))
+        lifecycle_services.start_checklist(
+            person=leaver.person,
+            template=TaskTemplate.objects.get(event=LifecycleEvent.JOINING),
+            event_date=leaver.start_date,
+        )
+        held = AssetIssue.objects.outstanding().first()
+        asset_services.take_back(issue=held, condition=Condition.FAIR)
+
+        call_command("seed_demo", "--password", PASSWORD, "--reset")
+
+        assert Person.objects.count() == 16
+        assert Document.objects.count() == 0
+        assert AssetIssue.objects.outstanding().count() == 2
+
+    def test_and_the_configuration_a_reviewer_corrected_is_kept(self):
+        """Document types and task templates are HR's, not the seeder's.
+        Somebody who spent the session fixing them should not lose that."""
+        call_command("seed_demo", "--password", PASSWORD)
+        DocumentType.objects.create(name="Something HR added", is_active=True)
+
+        call_command("seed_demo", "--password", PASSWORD, "--reset")
+
+        assert DocumentType.objects.filter(name="Something HR added").exists()

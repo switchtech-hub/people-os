@@ -26,8 +26,22 @@ from django.db import connection, transaction
 from django.db.models import Q
 
 from peopleos.apps.accounts import roles
-from peopleos.apps.accounts.models import AccessLog, EntityMembership, User
+from peopleos.apps.accounts.models import AccessLog, AccessRevocation, EntityMembership, User
+from peopleos.apps.assets import services as asset_services
+from peopleos.apps.assets.choices import AssetCategory, Condition
+from peopleos.apps.assets.models import Asset, AssetIssue
 from peopleos.apps.core.models import Department, Entity
+from peopleos.apps.documents.models import Document, DocumentType, ExpiryAlert
+from peopleos.apps.leave.models import ApprovalDelegation, LeaveLedgerEntry, LeaveRequest
+from peopleos.apps.lifecycle.choices import Assignee, ItemAction, LifecycleEvent
+from peopleos.apps.lifecycle.models import (
+    Checklist,
+    ExitInterview,
+    Probation,
+    ProbationDecision,
+    TaskTemplate,
+    TaskTemplateItem,
+)
 from peopleos.apps.people import services
 from peopleos.apps.people.choices import ContractType
 from peopleos.apps.people.models import (
@@ -86,6 +100,7 @@ class Command(BaseCommand):
             people = self._people(entities, departments)
             self._users(people, entities, password)
             self._change_requests(people)
+            self._configuration(entities, people)
 
         self._report(password)
 
@@ -132,6 +147,7 @@ class Command(BaseCommand):
         # trips over their invitation.
         demo_logins = set(Person.objects.exclude(user=None).values_list("user_id", flat=True))
 
+        self._clear_records_about_people()
         ProfileChangeRequest.objects.all().delete()
         # Salary records supersede one another through a protected foreign key,
         # so the chain has to be broken before any of them will go.
@@ -151,6 +167,54 @@ class Command(BaseCommand):
         self._release_audit_references()
         User.objects.filter(Q(email__endswith="@demo.test") | Q(pk__in=demo_logins)).delete()
         self.stdout.write(self.style.WARNING("Cleared people, demo users and everything hanging off them."))
+
+    def _clear_records_about_people(self) -> None:
+        """Everything a reviewer creates while driving the thing.
+
+        A reset that only removes what the seeder made works exactly once. The
+        second run trips over a document somebody filed, a laptop somebody
+        issued or a checklist somebody started - all of which hold a protected
+        reference to a ``Person`` - and the reviewer is left with a half-cleared
+        database and a stack trace.
+
+        Ordered by what points at what. Written as a list rather than as
+        ``all_models`` because the order is the whole content: get it wrong and
+        the failure is a ``ProtectedError`` naming a model, which is a poor way
+        to learn your own schema.
+
+        Configuration is deliberately **not** cleared. Document types and task
+        templates are HR's, not the seeder's, and a reviewer who spent the
+        session correcting them should not lose that to a reset.
+        """
+        # Alerts first: they carry a generic reference to whatever they warn
+        # about, so nothing else can be removed while one points at it.
+        ExpiryAlert.objects.all().delete()
+
+        # Lifecycle. Decisions point at probations and at documents, so they go
+        # before either. Standards and checklist items cascade.
+        ProbationDecision.objects.all().delete()
+        Probation.objects.all().delete()
+        ExitInterview.objects.all().delete()
+        Checklist.objects.all().delete()
+
+        # Equipment. The issues hold the person; the assets hold nothing that
+        # matters here and are re-created by the next seed.
+        AssetIssue.objects.all().delete()
+        Asset.objects.all().delete()
+
+        # Documents supersede one another through a protected one-to-one, so
+        # the chain has to be broken before any of them will go - the same
+        # shape as SalaryRecord below.
+        Document.objects.update(superseded_by=None)
+        Document.objects.all().delete()
+
+        # Leave.
+        LeaveRequest.objects.all().delete()
+        LeaveLedgerEntry.objects.all().delete()
+        ApprovalDelegation.objects.all().delete()
+
+        # Access withdrawn during a review. The account it names goes later.
+        AccessRevocation.objects.all().delete()
 
     def _release_audit_references(self) -> None:
         """Let go of created_user and modified_user so the demo users can go.
@@ -340,6 +404,146 @@ class Command(BaseCommand):
             instance=employee.contact_detail,
             changes={"phone": "+2348079999999", "residential_address": "44 New Street, Wuse II, Abuja"},
         )
+
+    # -- configuration HR would normally write itself -------------------------
+
+    def _configuration(self, entities, people) -> None:
+        """Document types, checklists and a few assets.
+
+        **All of this is HR's to own**, and on a real instance HR writes it in
+        the admin rather than receiving it from a seeder. It is here because a
+        review needs something to drive: an empty template list means the
+        reviewer spends the session creating configuration instead of finding
+        out whether the thing works.
+
+        So every template is named "(draft)" and every one of its steps is an
+        action the *platform* performs - file this, issue that, take this back -
+        rather than a statement about how the Group does things. Nothing here
+        asserts a probation length, a leave entitlement, a retention period or a
+        notice period, because those are answers nobody has given yet and a
+        plausible-looking default is worse than a blank.
+        """
+        self._document_types()
+        self._checklist_templates()
+        self._assets(entities, people)
+
+    def _document_types(self) -> dict:
+        """The three the joining and leaving checklists point at.
+
+        ``retention_years`` is deliberately left empty. How long a file is kept
+        after somebody leaves is a legal question for HR, nothing deletes
+        anything until Stage 6.4, and a number invented here would be read as an
+        answer.
+        """
+        wanted = [
+            ("Signed contract", "The executed contract of employment.", True),
+            ("Confirmation letter", "Issued when a probation is decided.", False),
+            ("Certificate of service", "Issued on leaving.", False),
+        ]
+        types = {}
+        for name, description, mandatory in wanted:
+            types[name], _created = DocumentType.objects.get_or_create(
+                name=name,
+                defaults={"description": description, "is_mandatory": mandatory, "is_active": True},
+            )
+        return types
+
+    def _checklist_templates(self) -> None:
+        """A joiner and a leaver, as drafts.
+
+        The leaving list is the one the Stage 5 review turns on. Two of its
+        steps cannot be ticked by hand at all - the equipment has to actually be
+        back and the access actually gone - and the point of the review is for
+        somebody other than the author to confirm that.
+        """
+        types = {t.name: t for t in DocumentType.objects.all()}
+
+        joining, created = TaskTemplate.objects.get_or_create(
+            name="Joining (draft)",
+            defaults={
+                "event": LifecycleEvent.JOINING,
+                "description": "Placeholder. HR to replace with what actually happens in a joiner's first week.",
+            },
+        )
+        if created:
+            self._steps(
+                joining,
+                [
+                    (1, "File the signed contract", Assignee.HR, -7, True, ItemAction.NONE, types["Signed contract"]),
+                    (2, "Issue their login", Assignee.IT, 0, True, ItemAction.ISSUE_LOGIN, None),
+                    (3, "Issue their equipment", Assignee.IT, 0, False, ItemAction.NONE, None),
+                    (4, "First-week introduction", Assignee.LINE_MANAGER, 5, False, ItemAction.NONE, None),
+                ],
+            )
+
+        leaving, created = TaskTemplate.objects.get_or_create(
+            name="Leaving (draft)",
+            defaults={
+                "event": LifecycleEvent.LEAVING,
+                "description": "Placeholder. HR to replace with what actually happens on exit.",
+            },
+        )
+        if created:
+            self._steps(
+                leaving,
+                [
+                    (1, "Exit interview", Assignee.HR, -3, False, ItemAction.EXIT_INTERVIEW, None),
+                    (2, "Get the equipment back", Assignee.IT, 0, True, ItemAction.RETURN_ASSETS, None),
+                    (3, "Withdraw their access", Assignee.IT, 0, True, ItemAction.REVOKE_ACCESS, None),
+                    (
+                        4,
+                        "Issue the certificate of service",
+                        Assignee.HR,
+                        7,
+                        False,
+                        ItemAction.NONE,
+                        types["Certificate of service"],
+                    ),
+                ],
+            )
+
+    def _steps(self, template, rows) -> None:
+        TaskTemplateItem.objects.bulk_create(
+            [
+                TaskTemplateItem(
+                    template=template,
+                    position=position,
+                    title=title,
+                    assignee=assignee,
+                    due_after_days=due,
+                    blocks_completion=blocking,
+                    action=action,
+                    document_type=document_type,
+                )
+                for position, title, assignee, due, blocking, action, document_type in rows
+            ]
+        )
+
+    def _assets(self, entities, people) -> None:
+        """Two machines, both out.
+
+        Out on purpose: an empty asset register makes the leaving checklist
+        close without ever demonstrating the thing it exists to demonstrate.
+        """
+        plan = [
+            ("GS-LAP-0001", "MacBook Air 13", AssetCategory.LAPTOP, "CISD", people["employee"]),
+            ("GS-PHN-0001", "Android handset", AssetCategory.PHONE, "SW", people["sw_staff"]),
+        ]
+        # Created rather than got-or-created: a reset clears the register, and
+        # a run without one has already failed on the demo accounts long before
+        # reaching this. A ``get_or_create`` here would only be a branch nothing
+        # ever takes.
+        for identifier, description, category, entity_code, holder in plan:
+            asset = Asset.objects.create(
+                identifier=identifier,
+                entity=entities[entity_code],
+                category=category,
+                description=description,
+                condition_when_registered=Condition.GOOD,
+            )
+            asset_services.issue(
+                asset=asset, person=holder, condition=Condition.GOOD, on=TODAY - dt.timedelta(days=200)
+            )
 
     # -- what to do with it ---------------------------------------------------
 
