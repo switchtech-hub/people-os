@@ -1,0 +1,53 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Policies" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "Policies" %}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4">
+    {% if perms.compliance.add_policy %}
+      <div class="mb-3">
+        <a class="btn btn-sm btn-primary" href="{% url 'compliance.PolicyCreateView' %}">{% trans "Add a policy" %}</a>
+      </div>
+    {% endif %}
+    {% if rows %}
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th>{% trans "Policy" %}</th><th>{% trans "In force" %}</th>
+            <th>{% trans "Since" %}</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <td>
+                {{ row.policy.name }}
+                {% if row.policy.reference %}
+                  <span class="text-muted small">&middot; {{ row.policy.reference }}</span>
+                {% endif %}
+                {% if row.policy.description %}
+                  <br><span class="text-muted small">{{ row.policy.description }}</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if row.version %}
+                  {{ row.version.label }}
+                {% else %}
+                  <span class="badge text-bg-warning">{% trans "nothing published" %}</span>
+                {% endif %}
+              </td>
+              <td class="text-nowrap">
+                {% if row.version %}{{ row.version.effective_from|date:"j M Y" }}{% else %}&mdash;{% endif %}
+              </td>
+              <td class="text-end">
+                <a href="{% url 'compliance.PolicyDetailView' row.policy.pk %}">{% trans "Open" %}</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "No policies yet." %}</p>
+    {% endif %}
+  </div>
+{% endblock %}

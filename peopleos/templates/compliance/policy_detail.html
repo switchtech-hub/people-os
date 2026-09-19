@@ -1,0 +1,69 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{{ policy.name }} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{{ policy.name }}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4 mb-3">
+    <p class="mb-2 small">
+      {% if policy.reference %}{{ policy.reference }} &middot; {% endif %}
+      {{ policy.description|default:"" }}
+      <br>
+      {% if current %}
+        {% blocktrans trimmed with version=current.label since=current.effective_from|date:"j M Y" %}
+          Version {{ version }}, in force since {{ since }}.
+        {% endblocktrans %}
+      {% else %}
+        <span class="badge text-bg-warning">{% trans "nothing published yet" %}</span>
+      {% endif %}
+    </p>
+    <div class="d-flex gap-2">
+      {% if current %}
+        <a class="btn btn-sm btn-outline-secondary"
+           href="{% url 'compliance.PolicyVersionDownloadView' current.pk %}">{% trans "Read it" %}</a>
+      {% endif %}
+      {% if perms.compliance.add_policyversion %}
+        <a class="btn btn-sm btn-primary"
+           href="{% url 'compliance.PublishVersionView' policy.pk %}">{% trans "Publish a version" %}</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card bg-white p-4">
+    <h2 class="h6 mb-1">{% trans "Every version" %}</h2>
+    <p class="text-muted small">
+      {% trans "What the policy said, and when. Nothing here is ever replaced." %}
+    </p>
+    {% if versions %}
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th>{% trans "Version" %}</th><th>{% trans "From" %}</th><th>{% trans "Until" %}</th>
+            <th>{% trans "What changed" %}</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for version in versions %}
+            <tr{% if version.effective_to %} class="text-muted"{% endif %}>
+              <td>
+                {{ version.label }}
+                {% if not version.effective_to %}
+                  <span class="badge text-bg-success ms-1">{% trans "in force" %}</span>
+                {% endif %}
+              </td>
+              <td class="text-nowrap">{{ version.effective_from|date:"j M Y" }}</td>
+              <td class="text-nowrap">
+                {% if version.effective_to %}{{ version.effective_to|date:"j M Y" }}{% else %}&mdash;{% endif %}
+              </td>
+              <td class="small">{{ version.summary_of_changes|default:"—" }}</td>
+              <td class="text-end">
+                <a href="{% url 'compliance.PolicyVersionDownloadView' version.pk %}">{% trans "Read" %}</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "Nothing published yet." %}</p>
+    {% endif %}
+  </div>
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{{ heading }} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{{ heading }}{% endblock %}
+{% block content %}
+  {% if current %}
+    <div class="card bg-white p-4 mb-3">
+      <p class="mb-0 small">
+        {% blocktrans trimmed with version=current.label since=current.effective_from|date:"j M Y" %}
+          Version {{ version }} has been in force since {{ since }}. Publishing closes it the day
+          before the new one starts.
+        {% endblocktrans %}
+      </p>
+    </div>
+  {% endif %}
+  <div class="card bg-white p-4">
+    <form method="post" enctype="multipart/form-data">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      {% for field in form %}
+        <div class="mb-3">
+          {{ field.label_tag }}
+          {{ field }}
+          {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+          {{ field.errors }}
+        </div>
+      {% endfor %}
+      <button class="btn btn-primary">{% trans "Save" %}</button>
+    </form>
+  </div>
+{% endblock %}

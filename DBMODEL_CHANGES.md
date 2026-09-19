@@ -520,3 +520,35 @@ names to attnames. Worst kind of failure for a control like this: everything loo
 - No admin for assets, deliberately: issuing and returning carry rules the admin
   would walk straight past, and the register's value is entirely in those being true.
 - Backwards compatible: yes.
+
+
+## POS-6.1 — Policies and their versions
+
+- Adds the `compliance` app with `Policy` and `PolicyVersion`. The rest of Stage 6 —
+  acknowledgements, the statutory register, retention, breaches — lands in the same app.
+- **Two models rather than one.** The question asked in a dispute is what the policy
+  said in March, not what it says now. One model with an editable file answers only
+  the second, and answers it in a way that looks authoritative.
+- `PolicyVersion` extends `EffectiveDatedModel`, so "what was in force on this date"
+  is `as_of()` and the current version is a query rather than a flag. A boolean gets
+  out of step the first time somebody publishes a version dated last month, which is
+  the one situation the model exists for.
+- **The version label is `label`, not `version`.** `ProjectBaseModel` already has a
+  `version` field — the optimistic-locking counter — and a `CharField` of that name
+  silently shadows it, which breaks concurrent-write protection on the model and
+  stores the wrong value. Caught by a test that expected "2.0" and got "1".
+- **A policy file is deliberately not a `Document`.** Every row in the vault is filed
+  against a person and takes its visibility from that person; a policy has no person
+  to follow, and making `Document.person` nullable to accommodate one would put a hole
+  in the middle of the rule that keeps personal files private. `PolicyVersion` carries
+  its own file, checksum and content type, and reuses the vault's validator and
+  checksum function rather than its model.
+- `immutable_fields` covers policy, label, effective_from and checksum; neither model
+  can be deleted. Somebody was disciplined under it, and that does not stop being true.
+- A unique constraint on (policy, label), with the service refusing first so a repeat
+  is a sentence rather than a 500.
+- Migration `compliance/0001_initial.py` — two new tables, nothing existing touched.
+- No admin, deliberately: publishing closes the version it replaces in one
+  transaction, and an admin that can create a `PolicyVersion` without doing that
+  produces the one state the model exists to prevent.
+- Backwards compatible: yes.

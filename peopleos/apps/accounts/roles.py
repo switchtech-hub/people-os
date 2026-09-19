@@ -67,6 +67,10 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         # them is change_profilechangerequest, which only HR holds.
         "people.add_profilechangerequest",
         "people.view_profilechangerequest",
+        # The handbook. A policy nobody may read is not a policy, and the
+        # fair-hearing point the whole stage rests on starts with the rule
+        # having been available before somebody broke it.
+        "compliance.view_policy",
     ),
     TEAM_LEAD: (
         "accounts.access_application",
@@ -84,6 +88,7 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         # alerts already write to them. Reading it is theirs; recording the
         # decision is HR's until somebody says otherwise - see ADR-0012.
         "lifecycle.view_probation",
+        "compliance.view_policy",
         # What their own team is holding, so a manager chasing a laptop does not
         # have to ask HR. Reading only: issuing and taking back are HR's.
         "assets.view_asset",
@@ -178,6 +183,13 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "assets.view_assetissue",
         "assets.add_assetissue",
         "assets.change_assetissue",
+        # The handbook. HR owns it: writing a policy down and putting a version
+        # in force are the same act, so they go together.
+        "compliance.view_policy",
+        "compliance.add_policy",
+        "compliance.change_policy",
+        "compliance.view_policyversion",
+        "compliance.add_policyversion",
         "leave.add_approvaldelegation",
         "people.view_employment",
         "people.add_employment",
@@ -222,6 +234,7 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         # them is change_profilechangerequest, which only HR holds.
         "people.add_profilechangerequest",
         "people.view_profilechangerequest",
+        "compliance.view_policy",
     ),
     EXECUTIVE_DIRECTOR: (
         "accounts.access_application",
@@ -240,6 +253,7 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "people.view_dataquality",
         "people.add_profilechangerequest",
         "people.view_profilechangerequest",
+        "compliance.view_policy",
     ),
 }
 
