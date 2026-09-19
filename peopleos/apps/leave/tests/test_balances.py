@@ -148,16 +148,23 @@ class TestWhoSeesWhatOnTheCalendar:
         """Somebody being away is ordinary. Eight separate single days of sick
         leave is not, and a calendar is exactly where that leaks.
 
-        Booked for today onwards rather than a fixed date, because this one is
-        about what the page renders. The dates themselves are pinned in
+        The page reads from "today", so this one cannot use a fixed date - but
+        "today plus seven days" is a Saturday one week in seven, and this test
+        duly broke the day after it was written. It now asks the calendar for a
+        day that is definitely a working day, which is the only honest way to
+        write a relative date in this module.
+
+        Everything about the dates themselves is pinned in
         `test_only_leave_in_the_window_appears`.
         """
         from django.utils import timezone
 
+        from peopleos.apps.leave import calendar as cal
+
         sick = LeaveTypeFactory(name="Sick leave")
         manager = PersonFactory(user=UserFactory(role=roles.HR))
         person = _person_with("20.0", sick, manager=manager)
-        soon = timezone.localdate() + dt.timedelta(days=7)
+        soon = cal.add_working_days(timezone.localdate(), 5)
         request = workflow.submit(person=person, leave_type=sick, start=soon, end=soon)
         workflow.approve(request=request, decided_by=manager)
         client.force_login(manager.user)
