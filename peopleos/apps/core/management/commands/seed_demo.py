@@ -376,6 +376,11 @@ class Command(BaseCommand):
     def _users(self, people, entities, password: str) -> None:
         plan = [
             ("employee@demo.test", roles.EMPLOYEE, people["employee"], ["CISD"]),
+            # One of the team lead's own reports, with a login. Without this the
+            # team lead role cannot be tested at all: nobody they manage can
+            # book leave, so their approval queue is permanently empty and the
+            # one thing the role exists to do is unreachable.
+            ("reports.to.lead@demo.test", roles.EMPLOYEE, people["dev0"], ["CISD"]),
             ("lead@demo.test", roles.TEAM_LEAD, people["lead"], ["CISD"]),
             ("hr@demo.test", roles.HR, people["hr"], []),
             ("finance@demo.test", roles.FINANCE, people["finance"], []),
@@ -566,8 +571,9 @@ class Command(BaseCommand):
             ("finance@demo.test", "Finance - pay and bank details, no personal files"),
             ("lead@demo.test", "Team lead - six direct reports, nobody else"),
             ("employee@demo.test", "Employee - their own record only"),
+            ("reports.to.lead@demo.test", "Employee who reports to the team lead, so approvals can be tested"),
             ("norole@demo.test", "No role at all - every page should refuse this one"),
             ("admin@demo.test", "Superuser, for /admin/"),
         ]:
-            write(f"  {email:24} {note}")
+            write(f"  {email:28} {note}")
         write("")

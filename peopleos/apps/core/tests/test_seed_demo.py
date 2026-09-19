@@ -120,7 +120,7 @@ class TestWhatItBuilds:
         call_command("seed_demo", "--reset", "--password", PASSWORD)
 
         assert Person.objects.count() == 16
-        assert User.objects.filter(email__endswith="@demo.test").count() == 7
+        assert User.objects.filter(email__endswith="@demo.test").count() == 8
 
     def test_it_says_what_to_do_when_the_entities_are_not_there(self):
         """An empty database gives a clear instruction, not a KeyError.
@@ -187,6 +187,31 @@ class TestWhatItBuilds:
 
         assert Person.objects.count() == 16
         assert Invitation.objects.count() == 0
+
+
+class TestEveryRoleCanBeTested:
+    """A role nobody can exercise is a role nobody reviews."""
+
+    @pytest.fixture(autouse=True)
+    def _debug_on(self, settings):
+        settings.DEBUG = True
+
+    def test_somebody_who_reports_to_the_team_lead_has_a_login(self):
+        """Without one the team lead's approval queue is permanently empty and
+        the single thing that role exists to do cannot be reached."""
+        from peopleos.apps.people.models import Assignment
+
+        call_command("seed_demo", "--password", PASSWORD)
+        lead = Person.objects.get(legal_name="Tunde Falana")
+        reports = Person.objects.filter(pk__in=Assignment.objects.current().filter(reports_to=lead).values("person_id"))
+
+        assert reports.exclude(user=None).exists()
+
+    def test_and_holds_no_more_than_an_ordinary_employee(self):
+        call_command("seed_demo", "--password", PASSWORD)
+        user = User.objects.get(email="reports.to.lead@demo.test")
+
+        assert user.role == "EMPLOYEE"
 
 
 class TestTheConfigurationAReviewNeeds:
