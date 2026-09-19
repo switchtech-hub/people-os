@@ -375,3 +375,27 @@ names to attnames. Worst kind of failure for a control like this: everything loo
 - Migration `leave/0006_leaveledgerentry_expires_on_and_more.py` — three nullable columns
   and a no-op choices change. Nothing existing is rewritten.
 - Backwards compatible: yes.
+
+## 2026-09-19 — `TaskTemplate`, `Checklist` and their items (Festus Oyebami)
+
+- Adds `apps/lifecycle` with four models. `TaskTemplate` and `TaskTemplateItem` are
+  configuration — what happens when somebody joins is a fact about the Group that
+  changes, and it changes without a release, the same as `LeaveType` and `DocumentType`.
+- **`Checklist` is a copy, not a pointer.** Title, detail, assignee, due date and the
+  blocking flag are copied onto `ChecklistItem` when it is created. Editing a template
+  must not reach into somebody's half-finished joining and add steps they were never
+  told about, or remove one they still owe.
+- `ChecklistItem.assignee_role` keeps the role it came from and `assigned_to` records the
+  person it resolved to at creation. **A step assigned to a role has no owner the day
+  nobody holds that role**, so `assigned_to` is nullable and an unowned item is visible
+  to HR rather than silently to nobody.
+- `document_type` on both: where a step is answered by a document, completing it reads
+  the vault. "Signed contract received" ticked by somebody who meant to file it later is
+  exactly the gap that matters in a dispute.
+- `can_be_deleted()` is `False` on `TaskTemplate`, `Checklist` and `ChecklistItem` — a
+  step somebody was asked to do and did not is part of the record. It is `True` on
+  `TaskTemplateItem`, because a template is edited and checklists already made hold
+  their own copies.
+- Migrations `lifecycle/0001_initial.py` and `0002_alter_checklistitem_status.py` —
+  four new tables, nothing existing touched. 0002 is a label on `status`, no data change.
+- Backwards compatible: yes.

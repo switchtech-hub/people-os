@@ -45,6 +45,11 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "leave.add_leaverequest",
         "leave.view_leavetype",
         "leave.view_leaveledgerentry",
+        # Their own steps when they join or leave. Whose checklist they can
+        # see at all is scope, and narrows to themselves.
+        "lifecycle.view_checklist",
+        "lifecycle.view_checklistitem",
+        "lifecycle.change_checklistitem",
         # Their own documents, and nobody else's - scope sees to that. Somebody
         # should be able to fetch their own contract without asking HR for it.
         "documents.view_document",
@@ -72,6 +77,9 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "leave.change_leaverequest",
         "leave.view_leavetype",
         "leave.view_leaveledgerentry",
+        "lifecycle.view_checklist",
+        "lifecycle.view_checklistitem",
+        "lifecycle.change_checklistitem",
         "core.view_department",
         "core.view_location",
         # Name, role and department for their own team. Deliberately no contact,
@@ -131,7 +139,13 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "leave.change_leaverequest",
         "leave.view_leavetype",
         "leave.view_leaveledgerentry",
+        "lifecycle.view_checklist",
+        "lifecycle.view_checklistitem",
+        "lifecycle.change_checklistitem",
         "leave.view_approvaldelegation",
+        "lifecycle.view_tasktemplate",
+        "lifecycle.add_checklist",
+        "lifecycle.change_checklist",
         "leave.add_approvaldelegation",
         "people.view_employment",
         "people.add_employment",

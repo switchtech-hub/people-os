@@ -1,0 +1,38 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{{ checklist.person.display_name }} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{{ checklist.get_event_display }}: {{ checklist.person.display_name }}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4 mb-3">
+    <p class="mb-0 small">
+      {% blocktrans trimmed with done=progress.done total=progress.total %}{{ done }} of {{ total }} done.{% endblocktrans %}
+      {% if progress.overdue %}<span class="badge text-bg-warning ms-1">{{ progress.overdue }} {% trans "overdue" %}</span>{% endif %}
+      {% if progress.blocking %}<span class="badge text-bg-light ms-1">{{ progress.blocking }} {% trans "blocking" %}</span>{% endif %}
+      {% if progress.is_complete %}<span class="badge text-bg-success ms-1">{% trans "finished" %}</span>{% endif %}
+    </p>
+  </div>
+  <div class="card bg-white p-4">
+    <table class="table table-sm align-middle mb-0">
+      <thead>
+        <tr><th>{% trans "Step" %}</th><th>{% trans "Falls to" %}</th><th>{% trans "Due" %}</th><th>{% trans "Status" %}</th></tr>
+      </thead>
+      <tbody>
+        {% for item in checklist.items.all %}
+          <tr{% if item.status != "OPEN" %} class="text-muted"{% endif %}>
+            <td>
+              {{ item.title }}
+              {% if item.blocks_completion %}<span class="badge text-bg-light ms-1">{% trans "blocking" %}</span>{% endif %}
+              {% if item.note %}<br><span class="small">{{ item.note }}</span>{% endif %}
+            </td>
+            <td class="small">{{ item.assigned_to.display_name|default:item.get_assignee_role_display }}</td>
+            <td class="text-nowrap">
+              {{ item.due_on|date:"j M" }}
+              {% if item.status == "OPEN" and item.due_on < today %}<span class="badge text-bg-warning ms-1">{% trans "overdue" %}</span>{% endif %}
+            </td>
+            <td>{{ item.get_status_display }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

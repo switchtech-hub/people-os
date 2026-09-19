@@ -1,0 +1,37 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Checklists" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "Checklists in flight" %}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4">
+    {% if checklists %}
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th>{% trans "Person" %}</th><th>{% trans "For" %}</th><th>{% trans "Date" %}</th>
+            <th>{% trans "Left" %}</th><th>{% trans "Overdue" %}</th><th>{% trans "Blocking" %}</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for checklist in checklists %}
+            {% with p=progress|default_if_none:None %}
+              <tr>
+                <td>{{ checklist.person.display_name }}</td>
+                <td>{{ checklist.get_event_display }}</td>
+                <td class="text-nowrap">{{ checklist.event_date|date:"j M Y" }}</td>
+                {% for pk, stats in progress.items %}{% if pk == checklist.id %}
+                  <td>{{ stats.outstanding }} {% trans "of" %} {{ stats.total }}</td>
+                  <td>{% if stats.overdue %}<span class="badge text-bg-warning">{{ stats.overdue }}</span>{% else %}—{% endif %}</td>
+                  <td>{% if stats.blocking %}<span class="badge text-bg-light">{{ stats.blocking }}</span>{% else %}—{% endif %}</td>
+                {% endif %}{% endfor %}
+                <td class="text-end"><a href="{% url 'lifecycle.ChecklistDetailView' checklist.pk %}">{% trans "Open" %}</a></td>
+              </tr>
+            {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "Nothing in flight." %}</p>
+    {% endif %}
+  </div>
+{% endblock %}
