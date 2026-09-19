@@ -17,11 +17,14 @@ would put a hole in the middle of the rule that keeps personal files private.
 
 import datetime as dt
 
+from django.contrib.postgres.fields import ArrayField
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
+from peopleos.apps.compliance.choices import AcknowledgementSource
 from peopleos.apps.compliance.storage import upload_to
+from peopleos.apps.people.choices import ContractType
 from peopleos.lib.models import ProjectBaseModel
 from peopleos.lib.models.effective import EffectiveDatedModel
 
@@ -57,6 +60,13 @@ class Policy(ProjectBaseModel):
         help_text=_("Whatever HR calls it on paper, if anything. HR-03, or blank."),
     )
     description = models.CharField(max_length=255, blank=True, verbose_name=_("what it covers"))
+    applies_to = ArrayField(
+        models.CharField(max_length=20, choices=ContractType.choices),
+        default=list,
+        blank=True,
+        verbose_name=_("applies to contract types"),
+        help_text=_("Leave empty to apply to everybody. The same shape as a document type."),
+    )
     is_active = models.BooleanField(
         default=True,
         verbose_name=_("in use"),
@@ -158,3 +168,113 @@ class PolicyVersion(EffectiveDatedModel):
         super().clean()
         if self.superseded_by_id and self.superseded_by_id == self.pk:
             raise ValidationError({"superseded_by": _("A version cannot supersede itself.")})
+
+
+class AcknowledgementQuerySet(models.QuerySet):
+    def visible_to(self, user) -> "AcknowledgementQuerySet":
+        """Never more visible than the person it is about.
+
+        Whether somebody may read acknowledgements at all is a permission; whose
+        is this. An employee sees their own, a team lead their team's, HR
+        everybody's - the same scope the register uses, because it is the same
+        question.
+        """
+        from peopleos.apps.people.models import Person
+
+        if user is None or not user.is_authenticated or not user.is_active:
+            return self.none()
+        if user.is_superuser:
+            return self.all()
+        return self.filter(person__in=Person.objects.visible_to(user))
+
+
+class Acknowledgement(ProjectBaseModel):
+    """This person, this **version**, this moment.
+
+    The version and not the policy. Somebody who agreed to the March wording has
+    not agreed to the September one, and a record that cannot tell those apart is
+    worth nothing in the hearing it exists for.
+
+    **What this does and does not prove.** It records that somebody said they had
+    read a particular file, on a particular day, with that file's checksum
+    reachable through the version it names. It does not prove they read it, and
+    no software can. What it can do - and does - is put the document one click
+    away at the moment of acknowledging, and refuse to let anybody tick it for
+    somebody else without saying so on the face of the record.
+    """
+
+    person = models.ForeignKey(
+        "people.Person", on_delete=models.PROTECT, related_name="acknowledgements", verbose_name=_("person")
+    )
+    policy_version = models.ForeignKey(
+        PolicyVersion, on_delete=models.PROTECT, related_name="acknowledgements", verbose_name=_("version")
+    )
+    acknowledged_at = models.DateTimeField(verbose_name=_("acknowledged"))
+    source = models.CharField(
+        max_length=12,
+        choices=AcknowledgementSource.choices,
+        default=AcknowledgementSource.SELF,
+        verbose_name=_("how it was recorded"),
+    )
+    recorded_by = models.ForeignKey(
+        "people.Person",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="acknowledgements_recorded",
+        verbose_name=_("recorded by"),
+        help_text=_("Set only where somebody else entered it. Empty means they did it themselves."),
+    )
+    evidence = models.CharField(
+        max_length=255,
+        blank=True,
+        verbose_name=_("evidence"),
+        help_text=_("What the record rests on. “Signed paper copy in her file, dated 3 March.”"),
+    )
+
+    immutable_fields = ("person", "policy_version", "acknowledged_at", "source", "recorded_by")
+
+    objects = AcknowledgementQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = _("acknowledgement")
+        verbose_name_plural = _("acknowledgements")
+        ordering = ["-acknowledged_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["person", "policy_version"], name="one_acknowledgement_per_person_per_version"
+            ),
+        ]
+        indexes = [models.Index(fields=["policy_version", "person"], name="acknowledgement_version_idx")]
+        permissions = [
+            # Distinct from add_acknowledgement, which is what somebody holds to
+            # acknowledge for themselves. Writing down that a colleague agreed to
+            # something is a different act and should need a different grant.
+            ("record_acknowledgement_for_others", _("Can record an acknowledgement on somebody's behalf")),
+        ]
+
+    def __str__(self) -> str:
+        """No name: this reaches logs, and who has acknowledged which policy is
+        not a log line's business."""
+        return f"acknowledged {self.acknowledged_at:%Y-%m-%d}"
+
+    def can_be_deleted(self) -> bool:
+        """Somebody who acknowledged and later disputes it is precisely when the
+        row matters."""
+        return False
+
+    def clean(self) -> None:
+        super().clean()
+        if self.source == AcknowledgementSource.ON_BEHALF and not self.evidence:
+            raise ValidationError(
+                {
+                    "evidence": _(
+                        "Say what the record rests on. An entry on somebody's behalf with no "
+                        "evidence behind it is somebody's memory written down as a fact."
+                    )
+                }
+            )
+
+    @property
+    def was_recorded_by_somebody_else(self) -> bool:
+        return self.source == AcknowledgementSource.ON_BEHALF

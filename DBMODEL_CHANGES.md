@@ -552,3 +552,30 @@ names to attnames. Worst kind of failure for a control like this: everything loo
   transaction, and an admin that can create a `PolicyVersion` without doing that
   produces the one state the model exists to prevent.
 - Backwards compatible: yes.
+
+
+## POS-6.2 — Acknowledgements
+
+- Adds `Acknowledgement`, and `Policy.applies_to` — an `ArrayField` of contract types,
+  the same shape `DocumentType.applies_to` already takes. Empty means everybody.
+- **An acknowledgement points at a `PolicyVersion`, never at a `Policy`.** Somebody who
+  agreed to the March wording has not agreed to September's, and a record that cannot
+  tell those apart is worth nothing in the hearing it exists for. "A new version makes
+  previous acknowledgements outstanding again" then falls out of asking about the
+  version in force rather than being a rule anybody has to remember.
+- **`source` separates somebody's own act from a note that they made it elsewhere.**
+  `SELF` needs nothing; `ON_BEHALF` cannot be created without naming who entered it and
+  what the record rests on, enforced in the service and again in `clean()`. A paper copy
+  signed at an induction is real and refusing to record it would only mean the evidence
+  lives in a drawer — but it is not the same fact, so it is not stored as one.
+- A new permission, `compliance.record_acknowledgement_for_others`, distinct from
+  `add_acknowledgement`. Writing down that a colleague agreed to something is a
+  different act from agreeing yourself and needs a different grant. HR alone holds it.
+- Unique on (person, policy_version), so a double-click is not two records of one act.
+  The service refuses first; the constraint is the backstop.
+- `immutable_fields` covers person, version, timestamp, source and recorder;
+  `can_be_deleted()` is `False`. Somebody who acknowledged and later disputes it is
+  precisely when the row matters.
+- Migration `compliance/0002_policy_applies_to_acknowledgement.py` — one added column
+  with a default, one new table. Nothing existing is rewritten.
+- Backwards compatible: yes.

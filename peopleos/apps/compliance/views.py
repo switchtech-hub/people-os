@@ -14,15 +14,15 @@ from typing import Any
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.core.exceptions import ValidationError
-from django.http import FileResponse
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.utils import timezone
 from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
-from django.views.generic import DetailView, FormView, TemplateView
+from django.views.generic import DetailView, FormView, TemplateView, View
 
 from peopleos.apps.compliance import services
-from peopleos.apps.compliance.forms import PolicyForm, PublishVersionForm
+from peopleos.apps.compliance.forms import PolicyForm, PublishVersionForm, RecordOnBehalfForm
 from peopleos.apps.compliance.models import Policy, PolicyVersion
 
 
@@ -147,3 +147,107 @@ class PolicyVersionDownloadView(LoginRequiredMixin, PermissionRequiredMixin, Det
         )
         response["X-Content-Type-Options"] = "nosniff"
         return response
+
+
+class MyPoliciesView(LoginRequiredMixin, PermissionRequiredMixin, TemplateView):
+    """What this person still owes, and what they have already agreed to.
+
+    The document is one click away on this page, deliberately. The system cannot
+    prove anybody read anything, and pretending otherwise would be the worst
+    outcome here - but it can make sure the thing being acknowledged is in front
+    of the person at the moment they acknowledge it.
+    """
+
+    template_name = "compliance/my_policies.html"
+    permission_required = "compliance.add_acknowledgement"
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        from peopleos.apps.compliance.models import Acknowledgement
+
+        context = super().get_context_data(**kwargs)
+        person = getattr(self.request.user, "person", None)
+        context["person"] = person
+        context["outstanding"] = services.outstanding_for(person) if person else []
+        context["done"] = (
+            list(
+                Acknowledgement.objects.filter(person=person)
+                .select_related("policy_version__policy", "recorded_by")
+                .order_by("-acknowledged_at")
+            )
+            if person
+            else []
+        )
+        return context
+
+
+class AcknowledgeView(LoginRequiredMixin, PermissionRequiredMixin, View):
+    """Somebody says they have read a version. Theirs alone to say."""
+
+    permission_required = "compliance.add_acknowledgement"
+
+    def post(self, request, *args: Any, **kwargs: Any) -> HttpResponse:
+        person = getattr(request.user, "person", None)
+        if person is None:
+            raise Http404("No staff record, so nothing to acknowledge.")
+        version = get_object_or_404(PolicyVersion.objects.select_related("policy"), pk=kwargs["pk"])
+        try:
+            services.acknowledge(person=person, policy_version=version)
+        except ValidationError as error:
+            messages.error(request, error.messages[0])
+        else:
+            messages.success(request, _("Recorded. It names the version you read, not just the policy."))
+        return redirect("compliance.MyPoliciesView")
+
+
+class AcknowledgementReportView(LoginRequiredMixin, PermissionRequiredMixin, TemplateView):
+    """Who has not acknowledged what.
+
+    By policy, with the outstanding people named. A count alone tells somebody
+    there is a problem and not who to speak to.
+    """
+
+    template_name = "compliance/acknowledgements.html"
+    permission_required = "compliance.view_acknowledgement"
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        context["rows"] = services.acknowledgement_rows(visible_to=self.request.user)
+        context["today"] = timezone.localdate()
+        return context
+
+
+class RecordOnBehalfView(LoginRequiredMixin, PermissionRequiredMixin, FormView):
+    """Write down an acknowledgement made somewhere this system was not."""
+
+    template_name = "compliance/policy_form.html"
+    permission_required = "compliance.record_acknowledgement_for_others"
+    form_class = RecordOnBehalfForm
+    heading = _("Record an acknowledgement")
+
+    @cached_property
+    def version(self) -> PolicyVersion:
+        return get_object_or_404(PolicyVersion.objects.select_related("policy"), pk=self.kwargs["pk"])
+
+    def get_form_kwargs(self) -> dict[str, Any]:
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.request.user
+        return kwargs
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        context["heading"] = f"{self.heading}: {self.version}"
+        return context
+
+    def form_valid(self, form):  # type: ignore[no-untyped-def]
+        try:
+            services.record_on_behalf(
+                person=form.cleaned_data["person"],
+                policy_version=self.version,
+                recorded_by=getattr(self.request.user, "person", None),
+                evidence=form.cleaned_data["evidence"],
+            )
+        except ValidationError as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        messages.success(self.request, _("Recorded, and marked as entered on their behalf rather than by them."))
+        return redirect("compliance.AcknowledgementReportView")

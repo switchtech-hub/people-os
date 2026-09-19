@@ -71,6 +71,10 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         # fair-hearing point the whole stage rests on starts with the rule
         # having been available before somebody broke it.
         "compliance.view_policy",
+        # Acknowledging is something you do for yourself. Scope narrows the
+        # reading half to their own record.
+        "compliance.view_acknowledgement",
+        "compliance.add_acknowledgement",
     ),
     TEAM_LEAD: (
         "accounts.access_application",
@@ -89,6 +93,10 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         # decision is HR's until somebody says otherwise - see ADR-0012.
         "lifecycle.view_probation",
         "compliance.view_policy",
+        # Whether their own team has acknowledged the rules they will be held
+        # to. Scope narrows it to their reports.
+        "compliance.view_acknowledgement",
+        "compliance.add_acknowledgement",
         # What their own team is holding, so a manager chasing a laptop does not
         # have to ask HR. Reading only: issuing and taking back are HR's.
         "assets.view_asset",
@@ -190,6 +198,11 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "compliance.change_policy",
         "compliance.view_policyversion",
         "compliance.add_policyversion",
+        "compliance.view_acknowledgement",
+        "compliance.add_acknowledgement",
+        # Distinct from add_acknowledgement. Writing down that a colleague
+        # agreed to something is a different act from agreeing yourself.
+        "compliance.record_acknowledgement_for_others",
         "leave.add_approvaldelegation",
         "people.view_employment",
         "people.add_employment",
@@ -235,6 +248,8 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "people.add_profilechangerequest",
         "people.view_profilechangerequest",
         "compliance.view_policy",
+        "compliance.view_acknowledgement",
+        "compliance.add_acknowledgement",
     ),
     EXECUTIVE_DIRECTOR: (
         "accounts.access_application",
@@ -254,6 +269,8 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "people.add_profilechangerequest",
         "people.view_profilechangerequest",
         "compliance.view_policy",
+        "compliance.view_acknowledgement",
+        "compliance.add_acknowledgement",
     ),
 }
 

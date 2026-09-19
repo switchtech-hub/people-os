@@ -30,8 +30,14 @@
       <a href="{% url 'lifecycle.OffboardingView' %}" class="{% if request.resolver_match.url_name == 'lifecycle.OffboardingView' %}active{% endif %}">{% trans "Offboarding" %}</a>
       <a href="{% url 'lifecycle.ChecklistListView' %}" class="{% if request.resolver_match.url_name == 'lifecycle.ChecklistListView' %}active{% endif %}">{% trans "Checklists" %}</a>
     {% endif %}
+    {% if perms.compliance.add_acknowledgement and request.user.has_staff_record %}
+      <a href="{% url 'compliance.MyPoliciesView' %}" class="{% if request.resolver_match.url_name == 'compliance.MyPoliciesView' %}active{% endif %}">{% trans "My policies" %}</a>
+    {% endif %}
     {% if perms.compliance.view_policy %}
       <a href="{% url 'compliance.PolicyLibraryView' %}" class="{% if request.resolver_match.url_name == 'compliance.PolicyLibraryView' %}active{% endif %}">{% trans "Policies" %}</a>
+    {% endif %}
+    {% if perms.compliance.view_acknowledgement %}
+      <a href="{% url 'compliance.AcknowledgementReportView' %}" class="{% if request.resolver_match.url_name == 'compliance.AcknowledgementReportView' %}active{% endif %}">{% trans "Acknowledgements" %}</a>
     {% endif %}
     {% if perms.assets.view_asset %}
       <a href="{% url 'assets.AssetListView' %}" class="{% if request.resolver_match.url_name == 'assets.AssetListView' %}active{% endif %}">{% trans "Assets" %}</a>

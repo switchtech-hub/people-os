@@ -1,0 +1,72 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "My policies" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "My policies" %}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4 mb-3">
+    <h2 class="h6 mb-1">{% trans "Waiting for you" %}</h2>
+    <p class="text-muted small">
+      {% trans "Read it first. What you are agreeing to is the version named here, not the policy in general." %}
+    </p>
+    {% if outstanding %}
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th>{% trans "Policy" %}</th><th>{% trans "Version" %}</th>
+            <th>{% trans "What changed" %}</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for version in outstanding %}
+            <tr>
+              <td>{{ version.policy.name }}</td>
+              <td class="text-nowrap">
+                {{ version.label }}
+                <span class="text-muted small">&middot; {{ version.effective_from|date:"j M Y" }}</span>
+              </td>
+              <td class="small">{{ version.summary_of_changes|default:"—" }}</td>
+              <td class="text-end text-nowrap">
+                <a class="btn btn-sm btn-outline-secondary"
+                   href="{% url 'compliance.PolicyVersionDownloadView' version.pk %}">{% trans "Read it" %}</a>
+                <form method="post" action="{% url 'compliance.AcknowledgeView' version.pk %}" class="d-inline">
+                  {% csrf_token %}
+                  <button class="btn btn-sm btn-primary">{% trans "I have read this" %}</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "Nothing waiting." %}</p>
+    {% endif %}
+  </div>
+
+  <div class="card bg-white p-4">
+    <h2 class="h6 mb-3">{% trans "What you have acknowledged" %}</h2>
+    {% if done %}
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr><th>{% trans "Policy" %}</th><th>{% trans "Version" %}</th><th>{% trans "When" %}</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for record in done %}
+            <tr>
+              <td>{{ record.policy_version.policy.name }}</td>
+              <td>{{ record.policy_version.label }}</td>
+              <td class="text-nowrap">{{ record.acknowledged_at|date:"j M Y" }}</td>
+              <td class="small">
+                {% if record.was_recorded_by_somebody_else %}
+                  <span class="badge text-bg-light">{% trans "entered on your behalf" %}</span>
+                  <br><span class="text-muted">{{ record.evidence }}</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "Nothing yet." %}</p>
+    {% endif %}
+  </div>
+{% endblock %}

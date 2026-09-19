@@ -1,0 +1,54 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Acknowledgements" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "Acknowledgements" %}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4">
+    <p class="text-muted small">
+      {% trans "The version in force of each policy, and who has not acknowledged it. A new version puts everybody back on this list, which is the point." %}
+    </p>
+    {% if rows %}
+      {% for row in rows %}
+        <div class="border-top pt-3 mt-3">
+          <div class="d-flex justify-content-between align-items-start">
+            <div>
+              <strong>{{ row.policy.name }}</strong>
+              <span class="text-muted small">
+                &middot; {% trans "version" %} {{ row.version.label }}
+                &middot; {% trans "since" %} {{ row.version.effective_from|date:"j M Y" }}
+              </span>
+              <br>
+              {% if row.outstanding %}
+                <span class="badge text-bg-warning">
+                  {% blocktrans trimmed count n=row.outstanding|length %}
+                    {{ n }} outstanding
+                  {% plural %}
+                    {{ n }} outstanding
+                  {% endblocktrans %}
+                </span>
+                <span class="text-muted small ms-1">
+                  {{ row.acknowledged }} {% trans "of" %} {{ row.owed }} {% trans "done" %}
+                </span>
+                <br>
+                <span class="small">
+                  {% for person in row.outstanding %}{{ person.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                </span>
+              {% else %}
+                <span class="badge text-bg-success">{% trans "everybody" %}</span>
+                <span class="text-muted small ms-1">{{ row.owed }} {% trans "of" %} {{ row.owed }}</span>
+              {% endif %}
+            </div>
+            <div class="text-end">
+              {% if perms.compliance.record_acknowledgement_for_others and row.outstanding %}
+                <a class="btn btn-sm btn-outline-secondary"
+                   href="{% url 'compliance.RecordOnBehalfView' row.version.pk %}">{% trans "Record one" %}</a>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "Nothing in force yet." %}</p>
+    {% endif %}
+  </div>
+{% endblock %}

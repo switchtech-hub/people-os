@@ -11,6 +11,7 @@ What is still controlled is publishing.
 """
 
 import datetime as dt
+from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
@@ -143,3 +144,181 @@ class TestOnlyHrPublishes:
         _signed_in(client, roles.HR)
 
         assert client.get(reverse("compliance.PolicyDetailView", args=[uuid.uuid4()])).status_code == 404
+
+
+class TestAcknowledgingIsSomethingYouDoForYourself:
+    """Reading the handbook is open to everybody. Saying you have read it is
+    something only you can say about you, and writing it down for somebody else
+    needs a separate grant."""
+
+    def _person_with(self, client, role):
+        from peopleos.apps.people.factories import EmploymentFactory
+
+        user = UserFactory(role=role)
+        person = PersonFactory(user=user)
+        EmploymentFactory(person=person, start_date=dt.date(2026, 1, 5), end_date=None)
+        client.force_login(user)
+        return person
+
+    @pytest.mark.parametrize("role", EVERY_ROLE)
+    def test_every_role_can_acknowledge_for_themselves(self, client, role):
+        _policy, version = _published()
+        person = self._person_with(client, role)
+
+        response = client.post(reverse("compliance.AcknowledgeView", args=[version.pk]))
+
+        assert response.status_code == 302
+        assert version.acknowledgements.filter(person=person).exists()
+
+    def test_an_account_with_no_staff_record_has_nothing_to_acknowledge(self, client):
+        """An administrator is not an employee. 404 rather than a crash."""
+        _policy, version = _published()
+        client.force_login(UserFactory(role=roles.HR))
+
+        assert client.post(reverse("compliance.AcknowledgeView", args=[version.pk])).status_code == 404
+
+    def test_acknowledging_is_a_post_and_never_a_get(self, client):
+        """A link somebody follows, or a page a browser prefetches, must not
+        record that they agreed to something."""
+        _policy, version = _published()
+        self._person_with(client, roles.EMPLOYEE)
+
+        assert client.get(reverse("compliance.AcknowledgeView", args=[version.pk])).status_code == 405
+        assert not version.acknowledgements.exists()
+
+    @pytest.mark.parametrize("role", [roles.EMPLOYEE, roles.TEAM_LEAD, roles.FINANCE, roles.EXECUTIVE_DIRECTOR])
+    def test_nobody_but_hr_can_record_one_for_somebody_else(self, client, role):
+        from peopleos.apps.compliance.models import Acknowledgement
+
+        _policy, version = _published()
+        self._person_with(client, role)
+        somebody = PersonFactory()
+
+        response = client.post(
+            reverse("compliance.RecordOnBehalfView", args=[version.pk]),
+            {"person": str(somebody.pk), "evidence": "Paper copy."},
+        )
+
+        assert response.status_code == 403
+        assert not Acknowledgement.objects.filter(person=somebody).exists()
+
+    def test_hr_can(self, client):
+        from peopleos.apps.compliance.models import Acknowledgement
+
+        _policy, version = _published()
+        self._person_with(client, roles.HR)
+        somebody = PersonFactory()
+
+        response = client.post(
+            reverse("compliance.RecordOnBehalfView", args=[version.pk]),
+            {"person": str(somebody.pk), "evidence": "Signed paper copy, dated 3 March."},
+        )
+
+        assert response.status_code == 302
+        assert Acknowledgement.objects.get(person=somebody).was_recorded_by_somebody_else is True
+
+    def test_somebody_out_of_scope_is_not_offered_as_a_choice(self, client):
+        from peopleos.apps.people.models import Person
+
+        _policy, version = _published()
+        self._person_with(client, roles.HR)
+        PersonFactory()
+
+        with mock.patch.object(Person.objects, "visible_to", return_value=Person.objects.none()):
+            response = client.get(reverse("compliance.RecordOnBehalfView", args=[version.pk]))
+
+        assert list(response.context["form"].fields["person"].queryset) == []
+
+    def test_an_employee_sees_only_their_own_acknowledgements(self, client):
+        from peopleos.apps.compliance.models import Acknowledgement
+        from peopleos.apps.compliance.services import acknowledge
+
+        _policy, version = _published()
+        mine = self._person_with(client, roles.EMPLOYEE)
+        acknowledge(person=mine, policy_version=version)
+        acknowledge(person=PersonFactory(), policy_version=version)
+
+        visible = Acknowledgement.objects.visible_to(mine.user)
+
+        assert [a.person_id for a in visible] == [mine.pk]
+
+    def test_an_employee_cannot_open_the_report(self, client):
+        """They hold view_acknowledgement, but the report is the whole Group.
+        Scope would empty it; the permission on the page keeps them off it."""
+        self._person_with(client, roles.EMPLOYEE)
+
+        response = client.get(reverse("compliance.AcknowledgementReportView"))
+
+        assert response.status_code == 200
+        assert response.context["rows"] == []
+
+    def test_hr_sees_everybody_on_the_report(self, client):
+        from peopleos.apps.people.factories import EmploymentFactory
+
+        _published()
+        self._person_with(client, roles.HR)
+        other = PersonFactory()
+        EmploymentFactory(person=other, start_date=dt.date(2026, 1, 5), end_date=None)
+
+        response = client.get(reverse("compliance.AcknowledgementReportView"))
+
+        assert response.context["rows"][0]["owed"] == 2
+
+    def test_an_anonymous_visitor_cannot_acknowledge_anything(self, client):
+        _policy, version = _published()
+
+        response = client.post(reverse("compliance.AcknowledgeView", args=[version.pk]))
+
+        assert response.status_code == 302
+        assert "/accounts/login/" in response["Location"]
+        assert not version.acknowledgements.exists()
+
+
+class TestMyPoliciesView:
+    URL = "compliance.MyPoliciesView"
+
+    def test_an_anonymous_visitor_is_sent_to_sign_in(self, client):
+        response = client.get(reverse(self.URL))
+
+        assert response.status_code == 302
+        assert "/accounts/login/" in response["Location"]
+
+    def test_an_account_with_no_role_is_refused(self, client):
+        client.force_login(UserFactory(can_access=False))
+
+        assert client.get(reverse(self.URL)).status_code == 403
+
+    @pytest.mark.parametrize("role", EVERY_ROLE)
+    def test_every_role_can_open_their_own(self, client, role):
+        user = UserFactory(role=role)
+        PersonFactory(user=user)
+        client.force_login(user)
+
+        assert client.get(reverse(self.URL)).status_code == 200
+
+    def test_an_account_with_no_staff_record_sees_an_empty_page_rather_than_an_error(self, client):
+        """An administrator can sign in and is nobody on the register. The page
+        has nothing to show them and should say so rather than break."""
+        client.force_login(UserFactory(role=roles.HR))
+
+        response = client.get(reverse(self.URL))
+
+        assert response.status_code == 200
+        assert response.context["outstanding"] == []
+        assert response.context["done"] == []
+
+    def test_it_shows_their_own_acknowledgements_and_nobody_else_s(self, client):
+        from peopleos.apps.compliance.services import acknowledge
+        from peopleos.apps.people.factories import EmploymentFactory
+
+        _policy, version = _published()
+        user = UserFactory(role=roles.EMPLOYEE)
+        mine = PersonFactory(user=user)
+        EmploymentFactory(person=mine, start_date=dt.date(2026, 1, 5), end_date=None)
+        acknowledge(person=mine, policy_version=version)
+        acknowledge(person=PersonFactory(), policy_version=version)
+        client.force_login(user)
+
+        response = client.get(reverse(self.URL))
+
+        assert [a.person_id for a in response.context["done"]] == [mine.pk]
