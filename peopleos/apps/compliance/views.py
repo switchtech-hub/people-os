@@ -22,7 +22,7 @@ from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import DetailView, FormView, TemplateView, UpdateView, View
 
-from peopleos.apps.compliance import register, retention, services
+from peopleos.apps.compliance import register, retention, services, subject_access
 from peopleos.apps.compliance.forms import (
     AttachReceiptForm,
     PolicyForm,
@@ -30,8 +30,15 @@ from peopleos.apps.compliance.forms import (
     RecordFilingForm,
     RecordOnBehalfForm,
     RetentionRuleForm,
+    SubjectAccessRequestForm,
 )
-from peopleos.apps.compliance.models import ObligationInstance, Policy, PolicyVersion, RetentionRule
+from peopleos.apps.compliance.models import (
+    ObligationInstance,
+    Policy,
+    PolicyVersion,
+    RetentionRule,
+    SubjectAccessRequest,
+)
 
 
 class PolicyLibraryView(LoginRequiredMixin, PermissionRequiredMixin, TemplateView):
@@ -403,3 +410,123 @@ class RetentionRuleUpdateView(LoginRequiredMixin, PermissionRequiredMixin, Updat
         form.save()
         messages.success(self.request, _("Recorded. Nothing has been erased and nothing will be until 6.5."))
         return redirect("compliance.RetentionScheduleView")
+
+
+class SubjectAccessListView(LoginRequiredMixin, PermissionRequiredMixin, TemplateView):
+    """Requests for a copy of somebody's record, against the thirty-day clock.
+
+    Overdue leads and does not age off. One nobody answered in March is still
+    unanswered in September.
+    """
+
+    template_name = "compliance/subject_access.html"
+    permission_required = "compliance.view_subjectaccessrequest"
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        today = timezone.localdate()
+        requests = SubjectAccessRequest.objects.visible_to(self.request.user).select_related("person")
+        context["overdue"] = [
+            {"request": request, "days": request.days_late(today)}
+            for request in requests.overdue(today).order_by("due_on")
+        ]
+        context["outstanding"] = list(requests.outstanding().filter(due_on__gte=today).order_by("due_on"))
+        context["answered"] = list(requests.filter(answered_on__isnull=False).order_by("-answered_on")[:20])
+        context["today"] = today
+        return context
+
+
+class RecordSubjectAccessRequestView(LoginRequiredMixin, PermissionRequiredMixin, FormView):
+    template_name = "compliance/policy_form.html"
+    permission_required = "compliance.add_subjectaccessrequest"
+    form_class = SubjectAccessRequestForm
+    heading = _("Record a request")
+
+    def get_form_kwargs(self) -> dict[str, Any]:
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.request.user
+        return kwargs
+
+    def get_initial(self) -> dict[str, Any]:
+        return {"requested_on": timezone.localdate()}
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        context["heading"] = self.heading
+        return context
+
+    def form_valid(self, form):  # type: ignore[no-untyped-def]
+        try:
+            subject_access.record_request(
+                person=form.cleaned_data["person"],
+                requested_on=form.cleaned_data["requested_on"],
+                how_it_arrived=form.cleaned_data["how_it_arrived"],
+                note=form.cleaned_data["note"],
+            )
+        except ValidationError as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        messages.success(self.request, _("Recorded. Thirty days from the day they asked."))
+        return redirect("compliance.SubjectAccessListView")
+
+
+class SubjectAccessRequestScopedMixin:
+    @cached_property
+    def access_request(self) -> SubjectAccessRequest:
+        return get_object_or_404(
+            SubjectAccessRequest.objects.visible_to(self.request.user).select_related(  # type: ignore[attr-defined]
+                "person"
+            ),
+            pk=self.kwargs["pk"],  # type: ignore[attr-defined]
+        )
+
+
+class SubjectAccessExportView(
+    LoginRequiredMixin, PermissionRequiredMixin, SubjectAccessRequestScopedMixin, TemplateView
+):
+    """Everything held about one person, on screen before it is handed over.
+
+    Read before sending. The export refuses to build at all if it meets a model
+    it has no instruction for, so what is on this page is either everything or
+    an error - never a partial list presented as complete.
+    """
+
+    template_name = "compliance/subject_access_export.html"
+    permission_required = "compliance.view_subjectaccessrequest"
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        context["access_request"] = self.access_request
+        context["export"] = subject_access.export_for(self.access_request.person)
+        return context
+
+
+class SubjectAccessDownloadView(LoginRequiredMixin, PermissionRequiredMixin, SubjectAccessRequestScopedMixin, View):
+    """The export as JSON. The thing actually handed over."""
+
+    permission_required = "compliance.view_subjectaccessrequest"
+
+    def get(self, request, *args: Any, **kwargs: Any) -> HttpResponse:
+        import json
+
+        payload = subject_access.export_for(self.access_request.person)
+        response = HttpResponse(
+            json.dumps(payload, indent=2, ensure_ascii=False),
+            content_type="application/json",
+        )
+        response["Content-Disposition"] = 'attachment; filename="subject-access-export.json"'
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
+
+
+class MarkSubjectAccessAnsweredView(LoginRequiredMixin, PermissionRequiredMixin, SubjectAccessRequestScopedMixin, View):
+    permission_required = "compliance.change_subjectaccessrequest"
+
+    def post(self, request, *args: Any, **kwargs: Any) -> HttpResponse:
+        try:
+            subject_access.mark_answered(request=self.access_request)
+        except ValidationError as error:
+            messages.error(request, error.messages[0])
+        else:
+            messages.success(request, _("Recorded as answered."))
+        return redirect("compliance.SubjectAccessListView")

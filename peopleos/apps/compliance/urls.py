@@ -6,6 +6,27 @@ urlpatterns = [
     path("", views.PolicyLibraryView.as_view(), name="compliance.PolicyLibraryView"),
     path("add/", views.PolicyCreateView.as_view(), name="compliance.PolicyCreateView"),
     path("mine/", views.MyPoliciesView.as_view(), name="compliance.MyPoliciesView"),
+    path("requests/", views.SubjectAccessListView.as_view(), name="compliance.SubjectAccessListView"),
+    path(
+        "requests/add/",
+        views.RecordSubjectAccessRequestView.as_view(),
+        name="compliance.RecordSubjectAccessRequestView",
+    ),
+    path(
+        "requests/<uuid:pk>/",
+        views.SubjectAccessExportView.as_view(),
+        name="compliance.SubjectAccessExportView",
+    ),
+    path(
+        "requests/<uuid:pk>/download/",
+        views.SubjectAccessDownloadView.as_view(),
+        name="compliance.SubjectAccessDownloadView",
+    ),
+    path(
+        "requests/<uuid:pk>/answered/",
+        views.MarkSubjectAccessAnsweredView.as_view(),
+        name="compliance.MarkSubjectAccessAnsweredView",
+    ),
     path("retention/", views.RetentionScheduleView.as_view(), name="compliance.RetentionScheduleView"),
     path(
         "retention/<uuid:pk>/",

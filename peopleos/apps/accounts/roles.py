@@ -214,6 +214,11 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         # Executive Director deliberately does not hold.
         "compliance.view_retentionrule",
         "compliance.change_retentionrule",
+        # Requests for a copy of somebody's record. Producing the export is
+        # reading the whole register about one person, so it stays with HR.
+        "compliance.view_subjectaccessrequest",
+        "compliance.add_subjectaccessrequest",
+        "compliance.change_subjectaccessrequest",
         "leave.add_approvaldelegation",
         "people.view_employment",
         "people.add_employment",

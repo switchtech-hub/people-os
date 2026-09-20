@@ -125,3 +125,27 @@ class RetentionRuleForm(BootstrapFormMixin, forms.ModelForm):
                 _("Say when the clock starts. A number of years with no starting point is not a rule."),
             )
         return cleaned
+
+
+class SubjectAccessRequestForm(BootstrapFormMixin, forms.Form):
+    """Recording that somebody asked for a copy of their record."""
+
+    person = forms.ModelChoiceField(queryset=None, label=_("who asked"))
+    requested_on = forms.DateField(
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        label=_("the day they asked"),
+        help_text=_("The thirty days run from this date, not from the day it was entered."),
+    )
+    how_it_arrived = forms.CharField(
+        max_length=160,
+        required=False,
+        label=_("how it arrived"),
+        help_text=_("In person, by email, through a solicitor."),
+    )
+    note = forms.CharField(max_length=255, required=False, label=_("note"))
+
+    def __init__(self, *args: Any, user=None, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        from peopleos.apps.people.models import Person
+
+        self.fields["person"].queryset = Person.objects.visible_to(user)

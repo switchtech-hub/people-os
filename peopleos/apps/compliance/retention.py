@@ -57,6 +57,10 @@ RECORD_TYPE_OF: dict[str, str] = {
     "assets.AssetIssue": RecordType.ASSET_ISSUE,
     "compliance.Acknowledgement": RecordType.ACKNOWLEDGEMENT,
     "compliance.ObligationInstance": RecordType.STATUTORY_FILING,
+    # The request is itself personal data, which is why it is on the schedule
+    # it produces. Somebody asking what is held about them is entitled to know
+    # that they asked.
+    "compliance.SubjectAccessRequest": RecordType.SUBJECT_ACCESS,
 }
 
 

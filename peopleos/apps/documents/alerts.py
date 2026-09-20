@@ -300,8 +300,37 @@ def statutory_filings_due(today: dt.date) -> list[Deadline]:
     ]
 
 
+def subject_access_requests_due(today: dt.date) -> list[Deadline]:
+    """Requests for a copy of somebody's record, against the clock the Act sets.
+
+    Thirty days, and an unanswered one goes on warning past it. The same rule as
+    an undecided probation and an unfiled return: a deadline that has passed is
+    a live problem and stays one.
+    """
+    from peopleos.apps.compliance.models import SubjectAccessRequest
+
+    to = hr_recipients()
+    return [
+        Deadline(
+            subject=request,
+            kind=ExpiryKind.SUBJECT_ACCESS,
+            expires_on=request.due_on,
+            about=request.person.display_name,
+            label=_("Request for a copy of their record"),
+            recipients=to,
+        )
+        for request in SubjectAccessRequest.objects.outstanding().select_related("person").order_by("due_on")
+    ]
+
+
 #: Add a kind by adding a function here. Nothing below this line changes.
-SOURCES = (documents_due, contract_ends_due, probation_ends_due, statutory_filings_due)
+SOURCES = (
+    documents_due,
+    contract_ends_due,
+    probation_ends_due,
+    statutory_filings_due,
+    subject_access_requests_due,
+)
 
 
 def collect(today: dt.date) -> list[Deadline]:

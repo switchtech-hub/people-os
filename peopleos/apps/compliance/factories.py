@@ -12,6 +12,7 @@ from peopleos.apps.compliance.models import (
     PolicyVersion,
     RetentionRule,
     StatutoryObligation,
+    SubjectAccessRequest,
 )
 
 
@@ -79,3 +80,12 @@ class RetentionRuleFactory(factory.django.DjangoModelFactory):
         django_get_or_create = ("record_type",)
 
     record_type = RecordType.LEAVE
+
+
+class SubjectAccessRequestFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = SubjectAccessRequest
+
+    person = factory.SubFactory("peopleos.apps.people.factories.PersonFactory")
+    requested_on = dt.date(2026, 8, 3)
+    due_on = factory.LazyAttribute(lambda o: o.requested_on + dt.timedelta(days=30))

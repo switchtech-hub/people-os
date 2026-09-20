@@ -650,3 +650,32 @@ names to attnames. Worst kind of failure for a control like this: everything loo
 - Migrations `compliance/0005_retentionrule.py` and `0006_seed_retention_rules.py`.
   Nothing existing is touched.
 - Backwards compatible: yes.
+
+
+## POS-6.6 — Data subject access
+
+- Adds `SubjectAccessRequest`, one `RecordType` value (`SUBJECT_ACCESS`) with its
+  retention row, and one `ExpiryKind` (`SUBJECT_ACCESS`).
+- **The request is itself personal data**, so it is on the retention schedule and
+  appears in the export it produces. Somebody asking what is held about them is
+  entitled to know that they asked and when the Group answered.
+- `due_on` is stored rather than worked out on the fly, so a change to the law later
+  does not silently re-date every request already made. Thirty days run from the day
+  they asked, not the day somebody entered it.
+- **`subject_access.EXPORTS` has one entry per model on the retention schedule, and
+  `export_for` raises `ExportIncomplete` rather than returning something partial.**
+  That is a run-time refusal, not only a test: the screen somebody is about to send
+  from is where it has to fail. The chain is deliberate — add a model, Step 6.4's test
+  fails until it is on the schedule; put it on the schedule, this fails until somebody
+  has said how it appears in an export.
+- Each entry separates **subject** links (the row is about them) from **actor** links
+  (they did something to somebody else's record). Actor rows are counted, never
+  listed. The access log is split by the same rule: who read your file is yours and
+  names the reader; whose files you read is a count.
+- Row fields are enumerated from the model rather than listed by hand, so a field
+  added later is in the export without anybody remembering. Audit columns are
+  excluded, as are `User.password` and `Document.file`.
+- Migrations `compliance/0007_alter_retentionrule_record_type_subjectaccessrequest.py`,
+  `compliance/0008_seed_subject_access_retention.py` and
+  `documents/0005_alter_expiryalert_kind.py` (label only, no data change).
+- Backwards compatible: yes.

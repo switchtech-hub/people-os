@@ -64,6 +64,7 @@ class RecordType(models.TextChoices):
     ASSET_ISSUE = "ASSET_ISSUE", _("equipment issued to somebody")
     ACKNOWLEDGEMENT = "ACKNOWLEDGEMENT", _("policy acknowledgements")
     STATUTORY_FILING = "STATUTORY_FILING", _("who filed a statutory return")
+    SUBJECT_ACCESS = "SUBJECT_ACCESS", _("requests to see a record")
 
 
 class LawfulBasis(models.TextChoices):

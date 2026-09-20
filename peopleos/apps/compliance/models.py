@@ -530,3 +530,88 @@ class RetentionRule(ProjectBaseModel):
     def is_answered(self) -> bool:
         """Whether somebody has actually said how long this is kept."""
         return self.years is not None and bool(self.basis)
+
+
+class SubjectAccessRequestQuerySet(models.QuerySet):
+    def outstanding(self) -> "SubjectAccessRequestQuerySet":
+        return self.filter(answered_on__isnull=True)
+
+    def overdue(self, on: dt.date) -> "SubjectAccessRequestQuerySet":
+        """Past the thirty days the Act allows and still unanswered.
+
+        These do not age off, for the same reason an undecided probation does
+        not: one nobody answered in March is still unanswered in September.
+        """
+        return self.outstanding().filter(due_on__lt=on)
+
+    def visible_to(self, user) -> "SubjectAccessRequestQuerySet":
+        from peopleos.apps.people.models import Person
+
+        if user is None or not user.is_authenticated or not user.is_active:
+            return self.none()
+        if user.is_superuser:
+            return self.all()
+        return self.filter(person__in=Person.objects.visible_to(user))
+
+
+class SubjectAccessRequest(ProjectBaseModel):
+    """Somebody asking for everything held about them.
+
+    **The request is itself personal data**, so it appears on the retention
+    schedule and in the export it produces. That is not a curiosity: a person
+    asking what is held about them is entitled to know that they asked, and when
+    the Group answered.
+
+    Thirty days is what the Act allows. It is stored rather than worked out on
+    the fly so that a change to the law later does not silently re-date every
+    request already made.
+    """
+
+    #: What the Nigeria Data Protection Act 2023 allows for a response.
+    DAYS_ALLOWED = 30
+
+    person = models.ForeignKey(
+        "people.Person", on_delete=models.PROTECT, related_name="access_requests", verbose_name=_("about")
+    )
+    requested_on = models.DateField(verbose_name=_("asked on"))
+    due_on = models.DateField(verbose_name=_("due"))
+    how_it_arrived = models.CharField(
+        max_length=160,
+        blank=True,
+        verbose_name=_("how it arrived"),
+        help_text=_("In person, by email, through a solicitor. Part of the record of having received it."),
+    )
+    answered_on = models.DateField(null=True, blank=True, verbose_name=_("answered on"))
+    note = models.CharField(max_length=255, blank=True, verbose_name=_("note"))
+
+    immutable_fields = ("person", "requested_on", "due_on")
+
+    objects = SubjectAccessRequestQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = _("subject access request")
+        verbose_name_plural = _("subject access requests")
+        ordering = ["-requested_on"]
+        indexes = [models.Index(fields=["answered_on", "due_on"], name="sar_due_idx")]
+
+    def __str__(self) -> str:
+        """No name: this reaches logs, and the fact that a named person asked
+        what is held about them is not a log line's business."""
+        return f"asked {self.requested_on}"
+
+    def can_be_deleted(self) -> bool:
+        return False
+
+    def clean(self) -> None:
+        super().clean()
+        if self.answered_on and self.answered_on < self.requested_on:
+            raise ValidationError({"answered_on": _("It cannot be answered before it was asked.")})
+
+    @property
+    def is_answered(self) -> bool:
+        return self.answered_on is not None
+
+    def days_late(self, on: dt.date) -> int:
+        if self.is_answered or self.due_on >= on:
+            return 0
+        return (on - self.due_on).days

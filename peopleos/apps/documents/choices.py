@@ -51,3 +51,4 @@ class ExpiryKind(models.TextChoices):
     CONTRACT_END = "CONTRACT_END", _("a fixed-term contract ending")
     PROBATION_END = "PROBATION_END", _("a probation period ending")
     STATUTORY_FILING = "STATUTORY_FILING", _("a statutory filing falling due")
+    SUBJECT_ACCESS = "SUBJECT_ACCESS", _("a request for a copy of somebody's record")

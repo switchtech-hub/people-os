@@ -539,3 +539,116 @@ class TestTheRetentionSchedule:
         assert response.status_code == 403
         rule.refresh_from_db()
         assert rule.years is None
+
+
+# --- Requests for a copy of a record ----------------------------------------
+#
+# Producing an export is reading the whole register about one person at once, so
+# it stays with HR. Scope follows the person the request is about, the same rule
+# the register uses.
+
+
+class TestSubjectAccessRequests:
+    def _request_for(self, person=None):
+        from peopleos.apps.compliance import subject_access
+        from peopleos.apps.people.factories import EmploymentFactory
+
+        person = person or PersonFactory()
+        EmploymentFactory(person=person, start_date=dt.date(2026, 1, 5), end_date=None)
+        return subject_access.record_request(person=person, requested_on=dt.date(2026, 8, 3))
+
+    def test_an_anonymous_visitor_is_sent_to_sign_in(self, client):
+        response = client.get(reverse("compliance.SubjectAccessListView"))
+
+        assert response.status_code == 302
+        assert "/accounts/login/" in response["Location"]
+
+    @pytest.mark.parametrize("role", [roles.EMPLOYEE, roles.TEAM_LEAD, roles.FINANCE, roles.EXECUTIVE_DIRECTOR])
+    def test_nobody_but_hr_may_open_the_list(self, client, role):
+        """An export is everything about somebody in one place. Even the
+        Executive Director, who reads the register, does not get this one."""
+        _signed_in(client, role)
+
+        assert client.get(reverse("compliance.SubjectAccessListView")).status_code == 403
+
+    def test_hr_may(self, client):
+        _signed_in(client, roles.HR)
+
+        assert client.get(reverse("compliance.SubjectAccessListView")).status_code == 200
+
+    @pytest.mark.parametrize("role", [roles.EMPLOYEE, roles.TEAM_LEAD, roles.EXECUTIVE_DIRECTOR])
+    def test_nor_build_an_export(self, client, role):
+        request = self._request_for()
+        _signed_in(client, role)
+
+        assert client.get(reverse("compliance.SubjectAccessExportView", args=[request.pk])).status_code == 403
+
+    def test_nor_download_one(self, client):
+        request = self._request_for()
+        _signed_in(client, roles.TEAM_LEAD)
+
+        assert client.get(reverse("compliance.SubjectAccessDownloadView", args=[request.pk])).status_code == 403
+
+    def test_hr_can_build_and_download(self, client):
+        import json
+
+        request = self._request_for()
+        _signed_in(client, roles.HR)
+
+        page = client.get(reverse("compliance.SubjectAccessExportView", args=[request.pk]))
+        download = client.get(reverse("compliance.SubjectAccessDownloadView", args=[request.pk]))
+
+        assert page.status_code == 200
+        assert download.status_code == 200
+        assert json.loads(download.content)["person"] == request.person.display_name
+
+    def test_the_download_is_an_attachment_and_never_inline(self, client):
+        request = self._request_for()
+        _signed_in(client, roles.HR)
+
+        response = client.get(reverse("compliance.SubjectAccessDownloadView", args=[request.pk]))
+
+        assert response["Content-Disposition"].startswith("attachment")
+        assert response["X-Content-Type-Options"] == "nosniff"
+
+    def test_a_request_about_somebody_out_of_scope_is_404_and_not_403(self, client):
+        from peopleos.apps.people.models import Person
+
+        request = self._request_for()
+        _signed_in(client, roles.HR)
+
+        with mock.patch.object(Person.objects, "visible_to", return_value=Person.objects.none()):
+            response = client.get(reverse("compliance.SubjectAccessExportView", args=[request.pk]))
+
+        assert response.status_code == 404
+
+    def test_and_is_not_listed(self, client):
+        from peopleos.apps.people.models import Person
+
+        self._request_for()
+        _signed_in(client, roles.HR)
+
+        with mock.patch.object(Person.objects, "visible_to", return_value=Person.objects.none()):
+            response = client.get(reverse("compliance.SubjectAccessListView"))
+
+        assert response.context["outstanding"] == []
+        assert response.context["overdue"] == []
+
+    def test_marking_one_answered_is_a_post_and_never_a_get(self, client):
+        request = self._request_for()
+        _signed_in(client, roles.HR)
+
+        assert client.get(reverse("compliance.MarkSubjectAccessAnsweredView", args=[request.pk])).status_code == 405
+        request.refresh_from_db()
+        assert request.answered_on is None
+
+    def test_somebody_out_of_scope_is_not_offered_when_recording_one(self, client):
+        from peopleos.apps.people.models import Person
+
+        _signed_in(client, roles.HR)
+        PersonFactory()
+
+        with mock.patch.object(Person.objects, "visible_to", return_value=Person.objects.none()):
+            response = client.get(reverse("compliance.RecordSubjectAccessRequestView"))
+
+        assert list(response.context["form"].fields["person"].queryset) == []

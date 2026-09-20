@@ -1,0 +1,69 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Export" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "Everything held about" %} {{ access_request.person.display_name }}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4 mb-3">
+    <p class="small mb-2">{{ export.note }}</p>
+    <p class="text-muted small mb-3">
+      {% trans "This page either shows everything or fails. It will not build a partial export." %}
+    </p>
+    <div class="d-flex gap-2">
+      <a class="btn btn-sm btn-primary" href="{% url 'compliance.SubjectAccessDownloadView' access_request.pk %}">
+        {% trans "Download it" %}
+      </a>
+      {% if perms.compliance.change_subjectaccessrequest and not access_request.is_answered %}
+        <form method="post" action="{% url 'compliance.MarkSubjectAccessAnsweredView' access_request.pk %}">
+          {% csrf_token %}
+          <button class="btn btn-sm btn-outline-secondary">{% trans "Mark as answered" %}</button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+
+  {% for section in export.sections %}
+    <div class="card bg-white p-4 mb-3">
+      <h2 class="h6 mb-1">{{ section.label }}</h2>
+      {% if section.acted_on_others %}
+        <p class="text-muted small mb-2">
+          {% blocktrans trimmed count n=section.acted_on_others %}
+            You acted on {{ n }} record belonging to somebody else. It is not listed here, because it is theirs.
+          {% plural %}
+            You acted on {{ n }} records belonging to other people. They are not listed here, because they are theirs.
+          {% endblocktrans %}
+        </p>
+      {% endif %}
+      {% for row in section.rows %}
+        <div class="border-top pt-2 mt-2">
+          {% for key, value in row.items %}
+            <div class="small">
+              <span class="text-muted">{{ key }}:</span>
+              {% if value == None %}<span class="text-muted">—</span>{% else %}{{ value }}{% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      {% endfor %}
+    </div>
+  {% endfor %}
+
+  {% if export.attachments %}
+    <div class="card bg-white p-4">
+      <h2 class="h6 mb-1">{% trans "Files" %}</h2>
+      <p class="text-muted small">
+        {% trans "Listed here and handed over alongside. The checksum is how each one is shown to be the file that was filed." %}
+      </p>
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th>{% trans "Type" %}</th><th>{% trans "Filename" %}</th><th>{% trans "Size" %}</th></tr></thead>
+        <tbody>
+          {% for file in export.attachments %}
+            <tr>
+              <td>{{ file.document_type }}</td>
+              <td class="small">{{ file.filename }}</td>
+              <td class="small">{{ file.size_bytes }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+{% endblock %}
