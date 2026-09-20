@@ -36,6 +36,9 @@
     {% if perms.compliance.view_policy %}
       <a href="{% url 'compliance.PolicyLibraryView' %}" class="{% if request.resolver_match.url_name == 'compliance.PolicyLibraryView' %}active{% endif %}">{% trans "Policies" %}</a>
     {% endif %}
+    {% if perms.compliance.view_breach %}
+      <a href="{% url 'compliance.BreachRegisterView' %}" class="{% if request.resolver_match.url_name == 'compliance.BreachRegisterView' %}active{% endif %}">{% trans "Breaches" %}</a>
+    {% endif %}
     {% if perms.compliance.view_subjectaccessrequest %}
       <a href="{% url 'compliance.SubjectAccessListView' %}" class="{% if request.resolver_match.url_name == 'compliance.SubjectAccessListView' %}active{% endif %}">{% trans "Record requests" %}</a>
     {% endif %}

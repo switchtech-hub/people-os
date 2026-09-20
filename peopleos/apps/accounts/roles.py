@@ -219,6 +219,13 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "compliance.view_subjectaccessrequest",
         "compliance.add_subjectaccessrequest",
         "compliance.change_subjectaccessrequest",
+        # The breach register. HR and the Executive Director only - not
+        # Finance, not team leads.
+        "compliance.view_breach",
+        "compliance.add_breach",
+        "compliance.change_breach",
+        "compliance.view_breachnote",
+        "compliance.add_breachnote",
         "leave.add_approvaldelegation",
         "people.view_employment",
         "people.add_employment",
@@ -296,6 +303,10 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "compliance.view_statutoryobligation",
         "compliance.view_obligationinstance",
         "compliance.view_retentionrule",
+        # Reads the breach register and changes nothing on it, the same shape
+        # the role takes everywhere else.
+        "compliance.view_breach",
+        "compliance.view_breachnote",
     ),
 }
 

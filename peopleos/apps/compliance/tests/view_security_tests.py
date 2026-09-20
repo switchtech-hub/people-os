@@ -652,3 +652,97 @@ class TestSubjectAccessRequests:
             response = client.get(reverse("compliance.RecordSubjectAccessRequestView"))
 
         assert list(response.context["form"].fields["person"].queryset) == []
+
+
+# --- The breach register ----------------------------------------------------
+#
+# HR and the Executive Director. Not Finance, not team leads - a breach record
+# says what leaked and how badly, and the list of people who need to know that
+# is short by design.
+
+
+class TestTheBreachRegister:
+    def _breach(self):
+        from peopleos.apps.compliance import breaches
+
+        return breaches.record(
+            reference="BR-2026-001",
+            discovered_at=dt.datetime(2026, 9, 1, 9, 0, tzinfo=dt.UTC),
+            what_happened="A spreadsheet went to the wrong address.",
+            categories=["CONTACT"],
+        )
+
+    def test_an_anonymous_visitor_is_sent_to_sign_in(self, client):
+        response = client.get(reverse("compliance.BreachRegisterView"))
+
+        assert response.status_code == 302
+        assert "/accounts/login/" in response["Location"]
+
+    @pytest.mark.parametrize("role", [roles.EMPLOYEE, roles.TEAM_LEAD, roles.FINANCE])
+    def test_staff_managers_and_finance_may_not_read_it(self, client, role):
+        _signed_in(client, role)
+
+        assert client.get(reverse("compliance.BreachRegisterView")).status_code == 403
+
+    @pytest.mark.parametrize("role", [roles.HR, roles.EXECUTIVE_DIRECTOR])
+    def test_hr_and_the_director_may(self, client, role):
+        self._breach()
+        _signed_in(client, role)
+
+        assert client.get(reverse("compliance.BreachRegisterView")).status_code == 200
+
+    def test_the_director_reads_it_and_changes_nothing(self, client):
+        breach = self._breach()
+        _signed_in(client, roles.EXECUTIVE_DIRECTOR)
+
+        assert client.get(reverse("compliance.BreachDetailView", args=[breach.pk])).status_code == 200
+        assert client.get(reverse("compliance.RecordBreachView")).status_code == 403
+        assert client.get(reverse("compliance.CloseBreachView", args=[breach.pk])).status_code == 403
+        assert client.get(reverse("compliance.NotifyRegulatorView", args=[breach.pk])).status_code == 403
+
+    def test_nor_add_to_the_trail(self, client):
+        from peopleos.apps.compliance.models import BreachNote
+
+        breach = self._breach()
+        _signed_in(client, roles.EXECUTIVE_DIRECTOR)
+
+        response = client.post(reverse("compliance.AddBreachNoteView", args=[breach.pk]), {"note": "Something"})
+
+        assert response.status_code == 403
+        assert not BreachNote.objects.exists()
+
+    def test_hr_can_do_all_of_it(self, client):
+        breach = self._breach()
+        _signed_in(client, roles.HR)
+
+        assert client.get(reverse("compliance.RecordBreachView")).status_code == 200
+        assert client.get(reverse("compliance.AddBreachNoteView", args=[breach.pk])).status_code == 200
+        assert client.get(reverse("compliance.NotifyRegulatorView", args=[breach.pk])).status_code == 200
+        assert client.get(reverse("compliance.NotNotifyingView", args=[breach.pk])).status_code == 200
+        assert client.get(reverse("compliance.CloseBreachView", args=[breach.pk])).status_code == 200
+
+    @pytest.mark.parametrize("role", [roles.EMPLOYEE, roles.TEAM_LEAD, roles.FINANCE])
+    def test_nobody_else_can_record_one(self, client, role):
+        from peopleos.apps.compliance.models import Breach
+
+        _signed_in(client, role)
+
+        response = client.post(
+            reverse("compliance.RecordBreachView"),
+            {
+                "reference": "BR-X",
+                "discovered_at": "2026-09-01T09:00",
+                "what_happened": "Something",
+                "categories": ["CONTACT"],
+            },
+        )
+
+        assert response.status_code == 403
+        assert not Breach.objects.exists()
+
+    def test_a_breach_that_does_not_exist_is_404(self, client):
+        import uuid
+
+        _signed_in(client, roles.HR)
+
+        assert client.get(reverse("compliance.BreachDetailView", args=[uuid.uuid4()])).status_code == 404

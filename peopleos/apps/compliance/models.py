@@ -24,6 +24,7 @@ from django.utils.translation import gettext_lazy as _
 
 from peopleos.apps.compliance.choices import (
     AcknowledgementSource,
+    BreachCategory,
     Cadence,
     DeadlineRule,
     FilingStatus,
@@ -615,3 +616,169 @@ class SubjectAccessRequest(ProjectBaseModel):
         if self.is_answered or self.due_on >= on:
             return 0
         return (on - self.due_on).days
+
+
+class BreachQuerySet(models.QuerySet):
+    def open(self) -> "BreachQuerySet":
+        return self.filter(closed_at__isnull=True)
+
+    def awaiting_notification(self) -> "BreachQuerySet":
+        """Not yet notified to the regulator, and no reason recorded for not.
+
+        Two ways to be finished with this: tell them, or write down why you did
+        not. An empty pair is the state that matters.
+        """
+        return self.filter(regulator_notified_at__isnull=True, regulator_not_notified_reason="")
+
+
+class Breach(ProjectBaseModel):
+    """A personal data breach, and what was done about it.
+
+    **Small and almost entirely unused, which is the point.** A register built
+    after the first breach is one written under pressure by somebody guessing
+    what should have been recorded - and guessing in the week a regulator is
+    asking.
+
+    The seventy-two hours run **from discovery**, not from when it happened.
+    That is what the Act says and it is also the only workable reading: nobody
+    knows when a breach occurred until they have looked, and a clock that starts
+    at a time discovered afterwards has often already run out.
+
+    The deadline is stored rather than worked out on the fly. A change to the
+    law later must not silently re-date every breach already recorded.
+    """
+
+    #: What the Nigeria Data Protection Act 2023 allows before the regulator is told.
+    HOURS_ALLOWED = 72
+
+    reference = models.CharField(
+        max_length=40,
+        unique=True,
+        verbose_name=_("reference"),
+        help_text=_("Whatever it is called in the correspondence about it."),
+    )
+    discovered_at = models.DateTimeField(
+        verbose_name=_("discovered"),
+        help_text=_("When somebody here first knew. The seventy-two hours run from this."),
+    )
+    notify_by = models.DateTimeField(verbose_name=_("tell the regulator by"))
+    occurred_on = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name=_("happened on"),
+        help_text=_("If it is known. Often it is not, and guessing here would be worse than leaving it."),
+    )
+    what_happened = models.TextField(
+        verbose_name=_("what happened"), help_text=_("Plainly, as it would be explained to the people affected.")
+    )
+    categories = ArrayField(
+        models.CharField(max_length=16, choices=BreachCategory.choices),
+        default=list,
+        verbose_name=_("what data"),
+    )
+    people_affected = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        verbose_name=_("how many people"),
+        help_text=_("Empty while it is unknown. Nobody is named here - see the note on the model."),
+    )
+
+    regulator_notified_at = models.DateTimeField(null=True, blank=True, verbose_name=_("regulator told"))
+    regulator_reference = models.CharField(max_length=80, blank=True, verbose_name=_("their reference"))
+    regulator_not_notified_reason = models.TextField(
+        blank=True,
+        verbose_name=_("why the regulator was not told"),
+        help_text=_("The Act allows this where there is no real risk. The reasoning is the record."),
+    )
+
+    subjects_notified_at = models.DateTimeField(null=True, blank=True, verbose_name=_("people told"))
+    subjects_not_notified_reason = models.TextField(blank=True, verbose_name=_("why the people affected were not told"))
+
+    action_taken = models.TextField(blank=True, verbose_name=_("what was done about it"))
+    closed_at = models.DateTimeField(null=True, blank=True, verbose_name=_("closed"))
+    closed_by = models.ForeignKey(
+        "people.Person",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="breaches_closed",
+        verbose_name=_("closed by"),
+    )
+
+    # Nobody is named on a breach. The count is what the regulator asks for, and
+    # a register that lists the individuals affected is itself a concentration
+    # of exactly the data that leaked.
+    immutable_fields = ("reference", "discovered_at", "notify_by")
+
+    objects = BreachQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = _("data breach")
+        verbose_name_plural = _("data breaches")
+        ordering = ["-discovered_at"]
+        indexes = [models.Index(fields=["closed_at", "notify_by"], name="breach_open_idx")]
+
+    def __str__(self) -> str:
+        """The reference and nothing else. This reaches logs, and what leaked is
+        not a log line's business."""
+        return self.reference
+
+    def can_be_deleted(self) -> bool:
+        return False
+
+    def clean(self) -> None:
+        super().clean()
+        if self.closed_at and not self.action_taken.strip():
+            raise ValidationError(
+                {"action_taken": _("Say what was done about it. A breach closed with nothing recorded is not closed.")}
+            )
+        if self.occurred_on and self.occurred_on > self.discovered_at.date():
+            raise ValidationError({"occurred_on": _("It cannot have happened after it was discovered.")})
+
+    @property
+    def is_closed(self) -> bool:
+        return self.closed_at is not None
+
+    @property
+    def regulator_is_settled(self) -> bool:
+        """Told, or a reason written down for not telling them."""
+        return self.regulator_notified_at is not None or bool(self.regulator_not_notified_reason.strip())
+
+    def notification_is_late(self, now) -> bool:
+        return not self.regulator_is_settled and now > self.notify_by
+
+
+class BreachNote(ProjectBaseModel):
+    """One thing learned or done, on the day it was.
+
+    A breach record changes as the facts arrive - how many people, what exactly
+    went, whether it was contained. Editing the description each time would
+    rewrite the history of the investigation, which is precisely what a
+    regulator is reading it for. So the description stays and the trail is
+    added to.
+    """
+
+    breach = models.ForeignKey(Breach, on_delete=models.PROTECT, related_name="notes", verbose_name=_("breach"))
+    noted_at = models.DateTimeField(verbose_name=_("when"))
+    noted_by = models.ForeignKey(
+        "people.Person",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="breach_notes",
+        verbose_name=_("by"),
+    )
+    note = models.TextField(verbose_name=_("what was learned or done"))
+
+    immutable_fields = ("breach", "noted_at", "noted_by", "note")
+
+    class Meta:
+        verbose_name = _("breach note")
+        verbose_name_plural = _("breach notes")
+        ordering = ["noted_at"]
+
+    def __str__(self) -> str:
+        return f"note {self.noted_at:%Y-%m-%d}"
+
+    def can_be_deleted(self) -> bool:
+        return False

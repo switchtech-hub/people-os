@@ -65,6 +65,7 @@ class RecordType(models.TextChoices):
     ACKNOWLEDGEMENT = "ACKNOWLEDGEMENT", _("policy acknowledgements")
     STATUTORY_FILING = "STATUTORY_FILING", _("who filed a statutory return")
     SUBJECT_ACCESS = "SUBJECT_ACCESS", _("requests to see a record")
+    BREACH = "BREACH", _("the data breach register")
 
 
 class LawfulBasis(models.TextChoices):
@@ -85,3 +86,21 @@ class LawfulBasis(models.TextChoices):
     VITAL_INTERESTS = "VITAL_INTERESTS", _("somebody's vital interests")
     PUBLIC_INTEREST = "PUBLIC_INTEREST", _("a task in the public interest")
     LEGITIMATE_INTERESTS = "LEGITIMATE_INTERESTS", _("the Group's legitimate interests")
+
+
+class BreachCategory(models.TextChoices):
+    """What kind of personal data was exposed.
+
+    What the regulator asks first, and what decides whether the people affected
+    have to be told. A leaked phone list and a leaked set of bank details are
+    not the same event however similar the cause.
+    """
+
+    CONTACT = "CONTACT", _("contact details")
+    IDENTITY = "IDENTITY", _("identity documents or numbers")
+    BANK = "BANK", _("bank or payment details")
+    PAY = "PAY", _("pay and salary")
+    HEALTH = "HEALTH", _("health or medical")
+    DISCIPLINARY = "DISCIPLINARY", _("disciplinary or grievance")
+    CREDENTIALS = "CREDENTIALS", _("passwords or access credentials")
+    OTHER = "OTHER", _("something else")

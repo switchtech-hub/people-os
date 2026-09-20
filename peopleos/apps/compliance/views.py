@@ -22,9 +22,14 @@ from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import DetailView, FormView, TemplateView, UpdateView, View
 
-from peopleos.apps.compliance import register, retention, services, subject_access
+from peopleos.apps.compliance import breaches, register, retention, services, subject_access
 from peopleos.apps.compliance.forms import (
     AttachReceiptForm,
+    BreachForm,
+    BreachNoteForm,
+    CloseBreachForm,
+    NotifyRegulatorForm,
+    NotNotifyingForm,
     PolicyForm,
     PublishVersionForm,
     RecordFilingForm,
@@ -33,6 +38,7 @@ from peopleos.apps.compliance.forms import (
     SubjectAccessRequestForm,
 )
 from peopleos.apps.compliance.models import (
+    Breach,
     ObligationInstance,
     Policy,
     PolicyVersion,
@@ -530,3 +536,149 @@ class MarkSubjectAccessAnsweredView(LoginRequiredMixin, PermissionRequiredMixin,
         else:
             messages.success(request, _("Recorded as answered."))
         return redirect("compliance.SubjectAccessListView")
+
+
+class BreachRegisterView(LoginRequiredMixin, PermissionRequiredMixin, TemplateView):
+    """The breach register.
+
+    What is still owed to the regulator leads, and the seventy-two hours are
+    shown as a deadline rather than as a countdown. "Eighteen hours left" is
+    ambiguous about when it was worked out; "by 14:20 on Tuesday" is not.
+    """
+
+    template_name = "compliance/breaches.html"
+    permission_required = "compliance.view_breach"
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        context.update(breaches.register())
+        return context
+
+
+class BreachDetailView(LoginRequiredMixin, PermissionRequiredMixin, TemplateView):
+    template_name = "compliance/breach_detail.html"
+    permission_required = "compliance.view_breach"
+
+    @cached_property
+    def breach(self) -> Breach:
+        return get_object_or_404(Breach.objects.prefetch_related("notes__noted_by"), pk=self.kwargs["pk"])
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        context["breach"] = self.breach
+        context["notes"] = list(self.breach.notes.all())
+        context["is_late"] = self.breach.notification_is_late(timezone.now())
+        return context
+
+
+class RecordBreachView(LoginRequiredMixin, PermissionRequiredMixin, FormView):
+    template_name = "compliance/policy_form.html"
+    permission_required = "compliance.add_breach"
+    form_class = BreachForm
+    heading = _("Record a breach")
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        context["heading"] = self.heading
+        return context
+
+    def form_valid(self, form):  # type: ignore[no-untyped-def]
+        try:
+            breach = breaches.record(
+                reference=form.cleaned_data["reference"],
+                discovered_at=form.cleaned_data["discovered_at"],
+                what_happened=form.cleaned_data["what_happened"],
+                categories=form.cleaned_data["categories"],
+                occurred_on=form.cleaned_data["occurred_on"],
+                people_affected=form.cleaned_data["people_affected"],
+            )
+        except ValidationError as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        messages.success(self.request, _("Recorded. The regulator has to be told by the date shown."))
+        return redirect("compliance.BreachDetailView", pk=breach.pk)
+
+
+class BreachActionMixin:
+    """Every action on one breach resolves it the same way."""
+
+    @cached_property
+    def breach(self) -> Breach:
+        return get_object_or_404(Breach, pk=self.kwargs["pk"])  # type: ignore[attr-defined]
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)  # type: ignore[misc]
+        context["heading"] = f"{self.heading}: {self.breach.reference}"  # type: ignore[attr-defined]
+        return context
+
+
+class AddBreachNoteView(LoginRequiredMixin, PermissionRequiredMixin, BreachActionMixin, FormView):
+    template_name = "compliance/policy_form.html"
+    permission_required = "compliance.add_breachnote"
+    form_class = BreachNoteForm
+    heading = _("Add to the trail")
+
+    def form_valid(self, form):  # type: ignore[no-untyped-def]
+        breaches.add_note(
+            breach=self.breach,
+            note=form.cleaned_data["note"],
+            by=getattr(self.request.user, "person", None),
+        )
+        messages.success(self.request, _("Added. The description of the breach itself is unchanged."))
+        return redirect("compliance.BreachDetailView", pk=self.breach.pk)
+
+
+class NotifyRegulatorView(LoginRequiredMixin, PermissionRequiredMixin, BreachActionMixin, FormView):
+    template_name = "compliance/policy_form.html"
+    permission_required = "compliance.change_breach"
+    form_class = NotifyRegulatorForm
+    heading = _("Record telling the regulator")
+
+    def form_valid(self, form):  # type: ignore[no-untyped-def]
+        try:
+            breaches.notified_regulator(
+                breach=self.breach,
+                at=form.cleaned_data["notified_at"],
+                reference=form.cleaned_data["reference"],
+            )
+        except ValidationError as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        messages.success(self.request, _("Recorded."))
+        return redirect("compliance.BreachDetailView", pk=self.breach.pk)
+
+
+class NotNotifyingView(LoginRequiredMixin, PermissionRequiredMixin, BreachActionMixin, FormView):
+    template_name = "compliance/policy_form.html"
+    permission_required = "compliance.change_breach"
+    form_class = NotNotifyingForm
+    heading = _("Record not telling the regulator")
+
+    def form_valid(self, form):  # type: ignore[no-untyped-def]
+        try:
+            breaches.decided_not_to_notify(breach=self.breach, reason=form.cleaned_data["reason"])
+        except ValidationError as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        messages.success(self.request, _("Recorded, with the reasoning."))
+        return redirect("compliance.BreachDetailView", pk=self.breach.pk)
+
+
+class CloseBreachView(LoginRequiredMixin, PermissionRequiredMixin, BreachActionMixin, FormView):
+    template_name = "compliance/policy_form.html"
+    permission_required = "compliance.change_breach"
+    form_class = CloseBreachForm
+    heading = _("Close a breach")
+
+    def form_valid(self, form):  # type: ignore[no-untyped-def]
+        try:
+            breaches.close(
+                breach=self.breach,
+                action_taken=form.cleaned_data["action_taken"],
+                by=getattr(self.request.user, "person", None),
+            )
+        except ValidationError as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        messages.success(self.request, _("Closed."))
+        return redirect("compliance.BreachDetailView", pk=self.breach.pk)

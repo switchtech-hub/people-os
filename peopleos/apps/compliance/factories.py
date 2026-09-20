@@ -5,8 +5,9 @@ import datetime as dt
 import factory
 import factory.django
 
-from peopleos.apps.compliance.choices import Cadence, DeadlineRule, RecordType
+from peopleos.apps.compliance.choices import BreachCategory, Cadence, DeadlineRule, RecordType
 from peopleos.apps.compliance.models import (
+    Breach,
     ObligationInstance,
     Policy,
     PolicyVersion,
@@ -89,3 +90,14 @@ class SubjectAccessRequestFactory(factory.django.DjangoModelFactory):
     person = factory.SubFactory("peopleos.apps.people.factories.PersonFactory")
     requested_on = dt.date(2026, 8, 3)
     due_on = factory.LazyAttribute(lambda o: o.requested_on + dt.timedelta(days=30))
+
+
+class BreachFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = Breach
+
+    reference = factory.Sequence(lambda n: f"BR-2026-{n:03d}")
+    discovered_at = factory.LazyFunction(lambda: dt.datetime(2026, 9, 1, 9, 0, tzinfo=dt.UTC))
+    notify_by = factory.LazyAttribute(lambda o: o.discovered_at + dt.timedelta(hours=72))
+    what_happened = "A spreadsheet was emailed to the wrong address."
+    categories = factory.List([BreachCategory.CONTACT])

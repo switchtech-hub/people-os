@@ -5,6 +5,7 @@ from typing import Any
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
+from peopleos.apps.compliance.choices import BreachCategory
 from peopleos.apps.compliance.models import Policy, RetentionRule
 from peopleos.apps.documents.validators import validate_upload
 from peopleos.apps.people.forms import BootstrapFormMixin
@@ -149,3 +150,72 @@ class SubjectAccessRequestForm(BootstrapFormMixin, forms.Form):
         from peopleos.apps.people.models import Person
 
         self.fields["person"].queryset = Person.objects.visible_to(user)
+
+
+class BreachForm(BootstrapFormMixin, forms.Form):
+    """Opening a breach record.
+
+    ``discovered_at`` is the only date that has to be right, because the clock
+    runs from it. ``occurred_on`` is optional and stays optional: often nobody
+    knows, and a guess entered here is worse than a blank.
+    """
+
+    reference = forms.CharField(
+        max_length=40, label=_("reference"), help_text=_("Whatever it is called in the correspondence.")
+    )
+    discovered_at = forms.DateTimeField(
+        widget=forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+        label=_("when somebody here first knew"),
+        help_text=_("The seventy-two hours run from this, not from when it happened."),
+    )
+    occurred_on = forms.DateField(
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        label=_("when it happened, if known"),
+    )
+    what_happened = forms.CharField(
+        widget=forms.Textarea(attrs={"rows": 5}),
+        label=_("what happened"),
+        help_text=_("Plainly, as it would be explained to the people affected."),
+    )
+    categories = forms.MultipleChoiceField(
+        choices=BreachCategory.choices, widget=forms.CheckboxSelectMultiple, label=_("what data")
+    )
+    people_affected = forms.IntegerField(
+        min_value=0,
+        required=False,
+        label=_("how many people"),
+        help_text=_("Leave empty while it is unknown. Nobody is named on a breach record."),
+    )
+
+
+class BreachNoteForm(BootstrapFormMixin, forms.Form):
+    note = forms.CharField(
+        widget=forms.Textarea(attrs={"rows": 4}),
+        label=_("what was learned or done"),
+        help_text=_("Added to the trail. The description of the breach itself is not edited."),
+    )
+
+
+class NotifyRegulatorForm(BootstrapFormMixin, forms.Form):
+    notified_at = forms.DateTimeField(
+        widget=forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+        label=_("when they were told"),
+    )
+    reference = forms.CharField(max_length=80, required=False, label=_("their reference"))
+
+
+class NotNotifyingForm(BootstrapFormMixin, forms.Form):
+    reason = forms.CharField(
+        widget=forms.Textarea(attrs={"rows": 4}),
+        label=_("why the regulator was not told"),
+        help_text=_("The Act allows this where there is no real risk. The reasoning is the record."),
+    )
+
+
+class CloseBreachForm(BootstrapFormMixin, forms.Form):
+    action_taken = forms.CharField(
+        widget=forms.Textarea(attrs={"rows": 5}),
+        label=_("what was done about it"),
+        help_text=_("Required. A breach closed with nothing recorded is not closed."),
+    )

@@ -6,6 +6,21 @@ urlpatterns = [
     path("", views.PolicyLibraryView.as_view(), name="compliance.PolicyLibraryView"),
     path("add/", views.PolicyCreateView.as_view(), name="compliance.PolicyCreateView"),
     path("mine/", views.MyPoliciesView.as_view(), name="compliance.MyPoliciesView"),
+    path("breaches/", views.BreachRegisterView.as_view(), name="compliance.BreachRegisterView"),
+    path("breaches/add/", views.RecordBreachView.as_view(), name="compliance.RecordBreachView"),
+    path("breaches/<uuid:pk>/", views.BreachDetailView.as_view(), name="compliance.BreachDetailView"),
+    path("breaches/<uuid:pk>/note/", views.AddBreachNoteView.as_view(), name="compliance.AddBreachNoteView"),
+    path(
+        "breaches/<uuid:pk>/notified/",
+        views.NotifyRegulatorView.as_view(),
+        name="compliance.NotifyRegulatorView",
+    ),
+    path(
+        "breaches/<uuid:pk>/not-notifying/",
+        views.NotNotifyingView.as_view(),
+        name="compliance.NotNotifyingView",
+    ),
+    path("breaches/<uuid:pk>/close/", views.CloseBreachView.as_view(), name="compliance.CloseBreachView"),
     path("requests/", views.SubjectAccessListView.as_view(), name="compliance.SubjectAccessListView"),
     path(
         "requests/add/",

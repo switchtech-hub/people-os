@@ -114,6 +114,12 @@ EXPORTS: dict[str, Export] = {
     "compliance.Acknowledgement": Export("Policies you acknowledged", subject=("person",), actor=("recorded_by",)),
     "compliance.ObligationInstance": Export("Statutory filings you own", actor=("owner",)),
     "compliance.SubjectAccessRequest": Export("Requests to see this record", subject=("person",)),
+    # Nobody affected is named on a breach, so nobody is ever its subject. What
+    # these record about a person is that they closed one or wrote a note on
+    # one, which is their activity and not their record - counted, like every
+    # other actor link.
+    "compliance.Breach": Export("Breaches you closed", actor=("closed_by",)),
+    "compliance.BreachNote": Export("Notes you wrote on a breach", actor=("noted_by",)),
 }
 
 

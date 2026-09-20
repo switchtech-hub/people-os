@@ -679,3 +679,34 @@ names to attnames. Worst kind of failure for a control like this: everything loo
   `compliance/0008_seed_subject_access_retention.py` and
   `documents/0005_alter_expiryalert_kind.py` (label only, no data change).
 - Backwards compatible: yes.
+
+
+## POS-6.7 — The breach register
+
+- Adds `Breach` and `BreachNote`, one `RecordType` value (`BREACH`) with its retention
+  row, and an export entry for each. Completes Stage 6 apart from 6.5, which is blocked
+  on ADR-0013.
+- **The seventy-two hours run from discovery, not from occurrence**, and `notify_by` is
+  stored rather than computed. Nobody knows when a breach happened until they have
+  looked, and a clock starting at a time worked out afterwards has often already run
+  out. Storing it means a change to the law later cannot silently re-date every breach
+  already recorded.
+- **Nobody affected is named.** `people_affected` is a count and may be empty while it
+  is unknown. A register listing the individuals whose data leaked is itself a
+  concentration of exactly that data. The only `Person` link on `Breach` is
+  `closed_by`, and there is a test asserting that.
+- `BreachNote` exists because the two requirements pull against each other: entries
+  are append-only, and the facts of a breach arrive over days. Editing the description
+  as they do would rewrite the history of the investigation, which is what a regulator
+  is reading it for — so the description stays and the trail is added to. Notes are
+  fully immutable and undeletable.
+- Closing requires `action_taken`, enforced in the service and again in `clean()`, and
+  requires the regulator question to be settled first — told, or a reason written down
+  for not telling them. Closing with that unanswered would file away the one decision
+  the Act is most interested in.
+- These models reached the export through the chain 6.4 and 6.6 built: adding them
+  broke `check_complete()` until they were declared. Both are actor-only — closing a
+  breach is something somebody did, not a record about them.
+- Migrations `compliance/0009_alter_retentionrule_record_type_breach_breachnote_and_more.py`
+  and `compliance/0010_seed_breach_retention.py`.
+- Backwards compatible: yes.

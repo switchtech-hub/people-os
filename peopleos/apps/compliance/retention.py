@@ -61,6 +61,11 @@ RECORD_TYPE_OF: dict[str, str] = {
     # it produces. Somebody asking what is held about them is entitled to know
     # that they asked.
     "compliance.SubjectAccessRequest": RecordType.SUBJECT_ACCESS,
+    # Nobody affected is named on a breach - the count is what the regulator
+    # asks for. These are on the schedule because they record who closed one
+    # and who wrote each note.
+    "compliance.Breach": RecordType.BREACH,
+    "compliance.BreachNote": RecordType.BREACH,
 }
 
 

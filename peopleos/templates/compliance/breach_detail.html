@@ -1,0 +1,83 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{{ breach.reference }} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "Breach" %} {{ breach.reference }}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4 mb-3">
+    <p class="mb-2 small">
+      {% trans "Discovered" %} {{ breach.discovered_at|date:"j M Y, H:i" }}
+      {% if breach.occurred_on %}&middot; {% trans "happened" %} {{ breach.occurred_on|date:"j M Y" }}
+      {% else %}&middot; <span class="text-muted">{% trans "when it happened is not known" %}</span>{% endif %}
+      <br>
+      {% if breach.regulator_notified_at %}
+        <span class="badge text-bg-light">{% trans "regulator told" %} {{ breach.regulator_notified_at|date:"j M Y, H:i" }}</span>
+        {% if breach.regulator_reference %}<span class="text-muted small ms-1">{{ breach.regulator_reference }}</span>{% endif %}
+      {% elif breach.regulator_not_notified_reason %}
+        <span class="badge text-bg-light">{% trans "regulator deliberately not told" %}</span>
+      {% elif is_late %}
+        <span class="badge text-bg-warning">
+          {% blocktrans trimmed with date=breach.notify_by|date:"j M Y, H:i" %}was due by {{ date }}{% endblocktrans %}
+        </span>
+      {% else %}
+        <span class="badge text-bg-light">
+          {% blocktrans trimmed with date=breach.notify_by|date:"j M Y, H:i" %}tell the regulator by {{ date }}{% endblocktrans %}
+        </span>
+      {% endif %}
+      {% if breach.is_closed %}<span class="badge text-bg-success ms-1">{% trans "closed" %}</span>{% endif %}
+      <br>
+      {% trans "People affected" %}:
+      {% if breach.people_affected != None %}{{ breach.people_affected }}
+      {% else %}<span class="text-muted">{% trans "not yet known" %}</span>{% endif %}
+      &middot;
+      {% for category in breach.categories %}{{ category|lower }}{% if not forloop.last %}, {% endif %}{% endfor %}
+    </p>
+    <p class="small">{{ breach.what_happened|linebreaksbr }}</p>
+    {% if breach.regulator_not_notified_reason %}
+      <p class="small mb-0">
+        <span class="text-muted">{% trans "Why the regulator was not told" %}:</span>
+        {{ breach.regulator_not_notified_reason|linebreaksbr }}
+      </p>
+    {% endif %}
+    {% if breach.action_taken %}
+      <p class="small mb-0">
+        <span class="text-muted">{% trans "What was done" %}:</span> {{ breach.action_taken|linebreaksbr }}
+      </p>
+    {% endif %}
+    {% if not breach.is_closed %}
+      <div class="d-flex gap-2 mt-3">
+        {% if perms.compliance.add_breachnote %}
+          <a class="btn btn-sm btn-outline-secondary" href="{% url 'compliance.AddBreachNoteView' breach.pk %}">{% trans "Add to the trail" %}</a>
+        {% endif %}
+        {% if perms.compliance.change_breach and not breach.regulator_is_settled %}
+          <a class="btn btn-sm btn-primary" href="{% url 'compliance.NotifyRegulatorView' breach.pk %}">{% trans "Regulator told" %}</a>
+          <a class="btn btn-sm btn-outline-secondary" href="{% url 'compliance.NotNotifyingView' breach.pk %}">{% trans "Not telling them" %}</a>
+        {% endif %}
+        {% if perms.compliance.change_breach %}
+          <a class="btn btn-sm btn-outline-secondary" href="{% url 'compliance.CloseBreachView' breach.pk %}">{% trans "Close it" %}</a>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="card bg-white p-4">
+    <h2 class="h6 mb-1">{% trans "The trail" %}</h2>
+    <p class="text-muted small">
+      {% trans "What was learned and done, in order. The description above is not edited as facts arrive; this is added to instead." %}
+    </p>
+    {% if notes %}
+      <ul class="list-unstyled mb-0">
+        {% for note in notes %}
+          <li class="border-top pt-2 mt-2">
+            <span class="text-muted small">
+              {{ note.noted_at|date:"j M Y, H:i" }}
+              {% if note.noted_by %}&middot; {{ note.noted_by.display_name }}{% endif %}
+            </span>
+            <br><span class="small">{{ note.note|linebreaksbr }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "Nothing yet." %}</p>
+    {% endif %}
+  </div>
+{% endblock %}
