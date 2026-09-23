@@ -14,6 +14,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.db.models import QuerySet
 
 from peopleos.lib.log import getLogger
+from peopleos.lib.net import client_ip
 
 logger = getLogger(__name__)
 
@@ -88,11 +89,8 @@ class SensitiveReadLogMixin:
             )
 
     def _client_ip(self) -> str | None:
-        request = self.request  # type: ignore[attr-defined]
-        forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
-        if forwarded:
-            return forwarded.split(",")[0].strip() or None
-        return request.META.get("REMOTE_ADDR") or None
+        """Deferred to ``peopleos.lib.net`` so the lockout agrees with the log."""
+        return client_ip(self.request)  # type: ignore[attr-defined]
 
     def get_object(self, queryset: QuerySet | None = None) -> Any:
         obj = super().get_object(queryset=queryset)  # type: ignore[misc]

@@ -128,6 +128,11 @@ AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
 # model and the lockout quietly degrades to IP-only. See the module docstring.
 AXES_USERNAME_FORM_FIELD = "username"
 AXES_USERNAME_CALLABLE = "peopleos.apps.accounts.axes.get_username"
+# Without this, axes resolves the address from REMOTE_ADDR, which behind
+# Railway's edge is a proxy in 100.64.0.0/10 that differs from request to
+# request - so every failure gets a bucket of its own and nothing ever reaches
+# the limit. The same function the access log uses, for the same reason.
+AXES_CLIENT_IP_CALLABLE = "peopleos.lib.net.client_ip"
 AXES_FAILURE_LIMIT = env.int("AXES_FAILURE_LIMIT", default=5)
 AXES_COOLOFF_TIME = timedelta(minutes=env.int("AXES_COOLOFF_MINUTES", default=30))
 AXES_RESET_ON_SUCCESS = True

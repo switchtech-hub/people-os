@@ -228,6 +228,28 @@ class TestLoginRateLimiting:
         assert self._fail(client).status_code == 200
         assert self._fail(client).status_code == 429
 
+    def test_a_rotating_proxy_address_does_not_reset_the_count(self, client):
+        """Railway's edge answers from a different address each request.
+
+        REMOTE_ADDR is one of several proxies in 100.64.0.0/10, so keying on it
+        filed every failure under a bucket of its own and the limit was never
+        reached. Six deliberate failures on staging produced five rows of one.
+        The person is the same person; X-Forwarded-For says so.
+        """
+        UserFactory(email="ada@example.test", password=PASSWORD)
+
+        codes = [
+            client.post(
+                reverse("accounts.LoginView"),
+                {"username": "ada@example.test", "password": "wrong-password"},
+                HTTP_X_FORWARDED_FOR=f"41.58.0.9, 100.64.0.{11 + attempt}",
+                REMOTE_ADDR=f"100.64.0.{11 + attempt}",
+            ).status_code
+            for attempt in range(3)
+        ]
+
+        assert codes == [200, 200, 429]
+
     def test_the_lockout_page_explains_itself(self, client):
         UserFactory(email="ada@example.test", password=PASSWORD)
         for _ in range(2):
