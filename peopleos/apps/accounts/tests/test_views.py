@@ -213,6 +213,21 @@ class TestLoginRateLimiting:
         assert response.status_code == 429
         assert "_auth_user_id" not in client.session
 
+    def test_failures_count_while_another_account_is_signed_in(self, client):
+        """These attempts used to be redirected away before the form ran.
+
+        Somebody signed in as one account, trying a second account's address
+        with the wrong password, must still be counted. Otherwise the sign-in
+        page is a place where the lockout quietly does not apply, and the way
+        to find that out is to sign in as anybody first.
+        """
+        UserFactory(email="ada@example.test", password=PASSWORD)
+        client.force_login(UserFactory(email="already@example.test"))
+
+        assert self._fail(client).status_code == 200
+        assert self._fail(client).status_code == 200
+        assert self._fail(client).status_code == 429
+
     def test_the_lockout_page_explains_itself(self, client):
         UserFactory(email="ada@example.test", password=PASSWORD)
         for _ in range(2):

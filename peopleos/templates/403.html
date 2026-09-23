@@ -13,9 +13,10 @@
   <div class="foot">
     {% if request.user.is_authenticated %}
       {% comment %}
-      A link to the sign-in page would be a loop: LoginView redirects an
-      authenticated user straight back here. Signing out is the only move that
-      actually gets them somewhere.
+      Signing out is offered rather than a link to the sign-in page because it
+      is the move that actually changes something: the sign-in page does render
+      for somebody already signed in, but arriving there still holding this
+      account is how people end up believing they switched when they did not.
       {% endcomment %}
       <form method="post" action="{% url 'accounts.LogoutView' %}">
         {% csrf_token %}

@@ -23,9 +23,27 @@ from peopleos.apps.accounts import forms
 
 
 class LoginView(auth_views.LoginView):
+    """The sign-in page, which renders even for somebody already signed in.
+
+    ``redirect_authenticated_user`` is deliberately **not** set. Django applies
+    it in ``dispatch``, so it catches POST as well as GET: a signed-in person
+    who types a colleague's address and a wrong password was redirected to their
+    own dashboard before the form ever ran. Nothing was said, nothing was
+    counted, and the lockout never engaged - found by a tester on 23 September
+    2026 who believed she had made five failed attempts and had in fact made
+    none.
+
+    Rendering the page instead costs a second sign-in prompt for somebody who
+    did not need one, and the page says who they are signed in as. That is the
+    cheaper confusion by a distance: the other one silently discards an intent
+    to sign in as somebody else, and leaves the person believing they switched.
+
+    Signing in as a second account while a first is signed in works and ends the
+    first session - ``django.contrib.auth.login`` cycles the session key.
+    """
+
     template_name = "registration/login.html"
     authentication_form = forms.LoginForm
-    redirect_authenticated_user = True
 
 
 class LogoutView(auth_views.LogoutView):

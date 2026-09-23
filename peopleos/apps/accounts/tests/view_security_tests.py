@@ -12,6 +12,8 @@ import pytest
 from peopleos.apps.accounts import roles
 from peopleos.apps.accounts.factories import UserFactory
 
+PASSWORD = "a-long-enough-test-password"
+
 pytestmark = pytest.mark.django_db
 
 PUBLIC = [
@@ -46,12 +48,52 @@ def test_password_screens_open_for_a_signed_in_user(client, name):
     assert client.get(reverse(name)).status_code == 200
 
 
-def test_signed_in_user_visiting_login_is_sent_on(client):
-    """redirect_authenticated_user avoids a confusing second sign-in prompt."""
-    client.force_login(UserFactory())
+def test_the_sign_in_page_renders_for_somebody_already_signed_in(client):
+    """It used to redirect, and ``redirect_authenticated_user`` catches POST too.
+
+    So a signed-in person submitting a colleague's address and a wrong password
+    was sent to their own dashboard before the form ran: nothing said, nothing
+    counted, no lockout. A tester spent ten minutes on 23 September 2026 making
+    five failed attempts that were never attempts at all.
+    """
+    client.force_login(UserFactory(email="ada@example.test"))
+
     response = client.get(reverse("accounts.LoginView"))
-    assert response.status_code == 302
-    assert response.url == reverse("core.HomeView")
+
+    assert response.status_code == 200
+    assert "ada@example.test" in response.content.decode()
+
+
+def test_signing_in_as_a_second_account_ends_the_first_session(client):
+    """The page is honest about this, because the alternative is worse.
+
+    Somebody who means to switch accounts gets what they asked for rather than
+    a silent no-op that leaves them holding the first account.
+    """
+    client.force_login(UserFactory(email="ada@example.test"))
+    bola = UserFactory(email="bola@example.test", password=PASSWORD)
+
+    client.post(
+        reverse("accounts.LoginView"),
+        {"username": "bola@example.test", "password": PASSWORD},
+    )
+
+    assert client.session["_auth_user_id"] == str(bola.pk)
+
+
+def test_a_wrong_password_while_signed_in_is_refused_rather_than_ignored(client):
+    """The first account stays signed in, and is told the attempt failed."""
+    ada = UserFactory(email="ada@example.test")
+    UserFactory(email="bola@example.test", password=PASSWORD)
+    client.force_login(ada)
+
+    response = client.post(
+        reverse("accounts.LoginView"),
+        {"username": "bola@example.test", "password": "wrong-password"},
+    )
+
+    assert response.status_code == 200
+    assert client.session["_auth_user_id"] == str(ada.pk)
 
 
 def test_a_suspended_user_can_still_reach_their_password_page(client):

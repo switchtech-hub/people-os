@@ -3,7 +3,16 @@
 {% block title %}{% trans "Sign in" %} · {% trans "People OS" %}{% endblock %}
 {% block auth_content %}
   <h1>{% trans "Sign in" %}</h1>
-  <p class="lede">{% trans "Use your Greenswitch email address." %}</p>
+  {% if request.user.is_authenticated %}
+    <p class="lede">
+      {% blocktrans trimmed with email=request.user.email %}
+        You are already signed in as {{ email }}. Signing in below will end that
+        session and start a new one.
+      {% endblocktrans %}
+    </p>
+  {% else %}
+    <p class="lede">{% trans "Use your Greenswitch email address." %}</p>
+  {% endif %}
   <form method="post" novalidate>
     {% csrf_token %}
     {% include "includes/form_fields.html" %}
