@@ -34,6 +34,7 @@ urlpatterns = [
     path("<uuid:pk>/login/resend/", views.ResendInvitationView.as_view(), name="people.ResendInvitationView"),
     path("<uuid:pk>/contact/", views.EditContactDetailView.as_view(), name="people.EditContactDetailView"),
     path("<uuid:pk>/bank/", views.EditBankAccountView.as_view(), name="people.EditBankAccountView"),
+    path("<uuid:pk>/statutory/", views.EditStatutoryIdentityView.as_view(), name="people.EditStatutoryIdentityView"),
     path("<uuid:pk>/next-of-kin/add/", views.AddNextOfKinView.as_view(), name="people.AddNextOfKinView"),
     path(
         "<uuid:pk>/next-of-kin/<uuid:kin_pk>/",

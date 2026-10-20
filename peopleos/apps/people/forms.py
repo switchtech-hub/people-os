@@ -11,7 +11,7 @@ from peopleos.apps.lifecycle import services as lifecycle_services
 from peopleos.apps.lifecycle.models import TaskTemplate
 from peopleos.apps.people import services
 from peopleos.apps.people.choices import ContractType
-from peopleos.apps.people.models import BankAccount, ContactDetail, NextOfKin, Person
+from peopleos.apps.people.models import BankAccount, ContactDetail, NextOfKin, Person, StatutoryIdentity
 
 
 class BootstrapFormMixin:
@@ -58,6 +58,12 @@ class BankAccountForm(BootstrapFormMixin, forms.ModelForm):
     class Meta:
         model = BankAccount
         fields = ["bank_name", "account_name", "account_number"]
+
+
+class StatutoryIdentityForm(BootstrapFormMixin, forms.ModelForm):
+    class Meta:
+        model = StatutoryIdentity
+        fields = ["nin", "tin", "state_of_residence", "pfa_name", "rsa_pin", "nhf_number"]
 
 
 class IssueLoginForm(BootstrapFormMixin, forms.Form):

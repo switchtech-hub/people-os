@@ -543,6 +543,7 @@ class TestRecordingAJoinersDetails:
         urls = {
             "contact": reverse("people.EditContactDetailView", kwargs={"pk": person.pk}),
             "bank": reverse("people.EditBankAccountView", kwargs={"pk": person.pk}),
+            "statutory": reverse("people.EditStatutoryIdentityView", kwargs={"pk": person.pk}),
             "add_kin": reverse("people.AddNextOfKinView", kwargs={"pk": person.pk}),
         }
         if kin is not None:

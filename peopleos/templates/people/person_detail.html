@@ -95,7 +95,12 @@ permission. A team lead reaches a colleague's page and sees the first card only.
 
 {% if perms.people.view_statutoryidentity %}
   <div class="card bg-white p-4 mb-3">
-    <h2 class="h6 mb-3">{% trans "Statutory" %}</h2>
+    <div class="d-flex justify-content-between align-items-start mb-3">
+      <h2 class="h6 mb-0">{% trans "Statutory" %}</h2>
+      {% if perms.people.change_statutoryidentity %}
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'people.EditStatutoryIdentityView' person.pk %}">{% trans "Edit" %}</a>
+      {% endif %}
+    </div>
     {% with identity=person.statutory_identity %}
       <dl class="row mb-0 small">
         <dt class="col-sm-4 text-muted fw-normal">{% trans "NIN" %}</dt><dd class="col-sm-8">{{ identity.nin|default:"—" }}</dd>
