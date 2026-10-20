@@ -459,3 +459,72 @@ class TestHalfDaysThroughTheForm:
         )
 
         assert LeaveRequest.objects.get(person=person).days == Decimal("0.5")
+
+
+class TestDelegationListView:
+    URL = "leave.DelegationListView"
+
+    def test_an_anonymous_visitor_is_sent_to_sign_in(self, client):
+        response = client.get(reverse(self.URL))
+
+        assert response.status_code == 302
+        assert "/accounts/login/" in response["Location"]
+
+    def test_hr_may_see_it(self, client):
+        user = UserFactory(role=roles.HR)
+        PersonFactory(user=user)
+        client.force_login(user)
+
+        assert client.get(reverse(self.URL)).status_code == 200
+
+    @pytest.mark.parametrize("role", [roles.EMPLOYEE, roles.TEAM_LEAD, roles.FINANCE, roles.EXECUTIVE_DIRECTOR])
+    def test_nobody_else_may(self, client, role):
+        client.force_login(UserFactory(role=role))
+
+        assert client.get(reverse(self.URL)).status_code == 403
+
+
+class TestDelegationCreateView:
+    URL = "leave.DelegationCreateView"
+
+    def test_an_anonymous_visitor_is_sent_to_sign_in(self, client):
+        response = client.get(reverse(self.URL))
+
+        assert response.status_code == 302
+        assert "/accounts/login/" in response["Location"]
+
+    def test_hr_may_open_the_form(self, client):
+        user = UserFactory(role=roles.HR)
+        PersonFactory(user=user)
+        client.force_login(user)
+
+        assert client.get(reverse(self.URL)).status_code == 200
+
+    @pytest.mark.parametrize("role", [roles.EMPLOYEE, roles.TEAM_LEAD, roles.FINANCE, roles.EXECUTIVE_DIRECTOR])
+    def test_nobody_else_may(self, client, role):
+        client.force_login(UserFactory(role=role))
+
+        assert client.get(reverse(self.URL)).status_code == 403
+
+    def test_hr_may_create_a_delegation(self, client):
+        user = UserFactory(role=roles.HR)
+        PersonFactory(user=user)
+        client.force_login(user)
+        approver = PersonFactory()
+        delegate = PersonFactory()
+
+        response = client.post(
+            reverse(self.URL),
+            {
+                "approver": approver.pk,
+                "delegate": delegate.pk,
+                "start_date": "2026-07-01",
+                "end_date": "2026-07-15",
+                "reason": "On leave",
+            },
+        )
+
+        from peopleos.apps.leave.models import ApprovalDelegation
+
+        assert response.status_code == 302
+        assert ApprovalDelegation.objects.filter(approver=approver, delegate=delegate).exists()

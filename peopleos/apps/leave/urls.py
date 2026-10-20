@@ -12,4 +12,6 @@ urlpatterns = [
     path("<uuid:pk>/approve/", views.ApproveLeaveView.as_view(), name="leave.ApproveLeaveView"),
     path("<uuid:pk>/refuse/", views.RefuseLeaveView.as_view(), name="leave.RefuseLeaveView"),
     path("<uuid:pk>/cancel/", views.CancelLeaveView.as_view(), name="leave.CancelLeaveView"),
+    path("delegations/", views.DelegationListView.as_view(), name="leave.DelegationListView"),
+    path("delegations/new/", views.DelegationCreateView.as_view(), name="leave.DelegationCreateView"),
 ]
