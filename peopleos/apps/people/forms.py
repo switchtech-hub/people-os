@@ -32,6 +32,16 @@ class PersonForm(BootstrapFormMixin, forms.ModelForm):
         fields = ["legal_name", "preferred_name", "date_of_birth", "gender", "is_active"]
         widgets = {"date_of_birth": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
 
+    def name_matches(self) -> list[Person]:
+        """People already on the register whose legal name matches exactly."""
+        name = self.cleaned_data.get("legal_name", "").strip()
+        if not name:
+            return []
+        qs = Person.objects.filter(legal_name__iexact=name)
+        if self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        return list(qs[:5])
+
 
 class ContactDetailForm(BootstrapFormMixin, forms.ModelForm):
     """HR completing a joiner's contact details.

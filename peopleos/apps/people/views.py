@@ -14,6 +14,7 @@ without a single ``{% if %}`` about job titles.
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 from django.contrib import messages
@@ -132,7 +133,32 @@ class PersonCreateView(LoginRequiredMixin, PermissionRequiredMixin, CreateView):
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context = super().get_context_data(**kwargs)
         context["heading"] = "Add someone to the register"
+        if "form_token" not in context:
+            context["form_token"] = str(uuid.uuid4())
         return context
+
+    def _consume_token(self, token: str) -> bool:
+        """Return True if the token is fresh. False means double-submit."""
+        used: set = self.request.session.setdefault("_used_form_tokens", [])
+        if token in used:
+            return False
+        used.append(token)
+        used[:] = used[-20:]
+        self.request.session.modified = True
+        return True
+
+    def form_valid(self, form):  # type: ignore[no-untyped-def]
+        token = self.request.POST.get("_form_token", "")
+        if token and not self._consume_token(token):
+            return redirect(self.success_url)
+
+        matches = form.name_matches()
+        if matches and "_confirmed" not in self.request.POST:
+            return self.render_to_response(
+                self.get_context_data(form=form, name_matches=matches)
+            )
+
+        return super().form_valid(form)
 
 
 class PersonUpdateView(LoginRequiredMixin, PermissionRequiredMixin, PersonScopedMixin, UpdateView):

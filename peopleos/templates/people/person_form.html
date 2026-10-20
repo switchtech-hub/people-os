@@ -6,6 +6,19 @@
   <div class="card bg-white p-4" style="max-width:560px">
     <form method="post" novalidate>
       {% csrf_token %}
+      <input type="hidden" name="_form_token" value="{{ form_token }}">
+      {% if name_matches %}
+        <div class="alert alert-warning py-2 px-3" role="alert">
+          <strong>{% trans "Somebody with this name is already on the register:" %}</strong>
+          <ul class="mb-1 mt-1">
+            {% for match in name_matches %}
+              <li>{{ match.legal_name }} {% trans "(added" %} {{ match.created_date|date:"j M Y" }})</li>
+            {% endfor %}
+          </ul>
+          {% trans "If this is a different person, submit again to confirm." %}
+        </div>
+        <input type="hidden" name="_confirmed" value="1">
+      {% endif %}
       {% include "includes/form_fields.html" %}
       <button type="submit" class="btn btn-primary">{% trans "Save" %}</button>
       <a class="btn btn-link" href="{% url 'people.PersonListView' %}">{% trans "Cancel" %}</a>
