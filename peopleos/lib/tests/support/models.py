@@ -7,6 +7,7 @@ from django.utils.translation import gettext_lazy as _
 
 from peopleos.lib.models import ProjectBaseModel
 from peopleos.lib.models.effective import EffectiveDatedModel
+from peopleos.lib.models.file_fields import FileFieldsModel
 
 
 class Widget(ProjectBaseModel):
@@ -49,3 +50,21 @@ class ScopedThing(ProjectBaseModel):
 
     class Meta:
         verbose_name = _("scoped thing")
+
+
+def _filed_upload_to(instance: "FiledThing", filename: str) -> str:
+    return f"test-filed/{filename}"
+
+
+class FiledThing(FileFieldsModel, ProjectBaseModel):
+    """Exercises the file-fields mixin."""
+
+    file = models.FileField(upload_to=_filed_upload_to, max_length=255, verbose_name=_("file"))
+    checksum = models.CharField(
+        max_length=64,
+        verbose_name=_("SHA-256 checksum"),
+        help_text=_("Taken at upload."),
+    )
+
+    class Meta:
+        verbose_name = _("filed thing")

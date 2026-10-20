@@ -13,8 +13,6 @@ this the file that was uploaded in March" has an answer that does not depend on
 trusting the filesystem.
 """
 
-import hashlib
-
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.postgres.fields import ArrayField
 from django.core.exceptions import ValidationError
@@ -25,10 +23,7 @@ from peopleos.apps.documents.choices import ExpiryKind, RetentionBasis
 from peopleos.apps.documents.storage import upload_to
 from peopleos.apps.people.choices import ContractType
 from peopleos.lib.models import ProjectBaseModel
-
-#: Read the file in pieces when checksumming. A contract is small; a scanned
-#: passport is not, and neither should be held in memory twice.
-CHECKSUM_CHUNK = 64 * 1024
+from peopleos.lib.models.file_fields import FileFieldsModel, checksum_of  # noqa: F401 — re-exported
 
 
 class DocumentTypeQuerySet(models.QuerySet):
@@ -120,11 +115,14 @@ class DocumentQuerySet(models.QuerySet):
         return self.filter(person__in=Person.objects.visible_to(user))
 
 
-class Document(ProjectBaseModel):
+class Document(FileFieldsModel, ProjectBaseModel):
     """One file, filed against one person, never altered after it arrives.
 
     ``created_user`` from ``ProjectBaseModel`` is who uploaded it. There is no
     second "uploaded by" field: two fields that must agree eventually will not.
+
+    Inherits ``original_filename``, ``content_type``, ``size_bytes`` and
+    ``checksum`` from :class:`~peopleos.lib.models.file_fields.FileFieldsModel`.
     """
 
     person = models.ForeignKey(
@@ -140,13 +138,6 @@ class Document(ProjectBaseModel):
         verbose_name=_("type"),
     )
     file = models.FileField(upload_to=upload_to, max_length=255, verbose_name=_("file"))
-    original_filename = models.CharField(
-        max_length=255,
-        verbose_name=_("original filename"),
-        help_text=_("What it was called when it was uploaded. Shown, never used as a path."),
-    )
-    content_type = models.CharField(max_length=100, verbose_name=_("content type"))
-    size_bytes = models.PositiveIntegerField(verbose_name=_("size in bytes"))
     checksum = models.CharField(
         max_length=64,
         verbose_name=_("SHA-256 checksum"),
@@ -201,15 +192,8 @@ class Document(ProjectBaseModel):
         return self.superseded_by_id is None
 
 
-def checksum_of(upload) -> str:
-    """SHA-256 of an uploaded file, read in pieces and rewound afterwards."""
-    position = upload.tell()
-    upload.seek(0)
-    digest = hashlib.sha256()
-    for chunk in iter(lambda: upload.read(CHECKSUM_CHUNK), b""):
-        digest.update(chunk)
-    upload.seek(position)
-    return digest.hexdigest()
+# checksum_of() has moved to peopleos.lib.models.file_fields and is
+# re-exported here so existing imports keep working.
 
 
 class ExpiryAlertQuerySet(models.QuerySet):

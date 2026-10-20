@@ -36,6 +36,7 @@ from peopleos.apps.documents.choices import RetentionBasis
 from peopleos.apps.people.choices import ContractType
 from peopleos.lib.models import ProjectBaseModel
 from peopleos.lib.models.effective import EffectiveDatedModel
+from peopleos.lib.models.file_fields import FileFieldsModel
 
 
 class PolicyQuerySet(models.QuerySet):
@@ -108,12 +109,15 @@ class Policy(ProjectBaseModel):
         return self.versions.as_of(on or timezone.localdate()).first()
 
 
-class PolicyVersion(EffectiveDatedModel):
+class PolicyVersion(FileFieldsModel, EffectiveDatedModel):
     """One version of one policy, in force over a period.
 
     ``effective_to`` is inclusive, the same as everywhere else in this codebase:
     the outgoing version ends the day before the incoming one begins, so no date
     falls in both and none falls in neither.
+
+    Inherits ``original_filename``, ``content_type``, ``size_bytes`` and
+    ``checksum`` from :class:`~peopleos.lib.models.file_fields.FileFieldsModel`.
     """
 
     policy = models.ForeignKey(Policy, on_delete=models.PROTECT, related_name="versions", verbose_name=_("policy"))
@@ -129,13 +133,6 @@ class PolicyVersion(EffectiveDatedModel):
         ),
     )
     file = models.FileField(upload_to=upload_to, max_length=255, verbose_name=_("file"))
-    original_filename = models.CharField(
-        max_length=255,
-        verbose_name=_("original filename"),
-        help_text=_("What it was called when it was uploaded. Shown, never used as a path."),
-    )
-    content_type = models.CharField(max_length=100, verbose_name=_("content type"))
-    size_bytes = models.PositiveIntegerField(verbose_name=_("size in bytes"))
     checksum = models.CharField(
         max_length=64,
         verbose_name=_("SHA-256 checksum"),
