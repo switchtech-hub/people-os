@@ -270,6 +270,17 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         # them is change_profilechangerequest, which only HR holds.
         "people.add_profilechangerequest",
         "people.view_profilechangerequest",
+        # Leave: the Finance Officer is an employee too, and a role that cannot
+        # book leave is a role nobody can use. Scope narrows these to their own.
+        "leave.view_leaverequest",
+        "leave.add_leaverequest",
+        "leave.view_leavetype",
+        "leave.view_leaveledgerentry",
+        # Their own contract, same as any employee. Scope narrows to themselves.
+        "documents.view_document",
+        "lifecycle.view_checklist",
+        "lifecycle.view_checklistitem",
+        "lifecycle.change_checklistitem",
         "compliance.view_policy",
         "compliance.view_acknowledgement",
         "compliance.add_acknowledgement",
@@ -295,6 +306,18 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "people.view_dataquality",
         "people.add_profilechangerequest",
         "people.view_profilechangerequest",
+        # Leave: the ED is an employee too. Scope narrows these to their own.
+        "leave.view_leaverequest",
+        "leave.add_leaverequest",
+        "leave.view_leavetype",
+        "leave.view_leaveledgerentry",
+        # Checklists: the ED is an employee too, and a role that cannot tick
+        # its own onboarding steps is a role nobody can use. Scope narrows
+        # these because the ED's Person-level scope is group-wide, but the
+        # checklist item's assigned_to filter limits it to their own steps.
+        "lifecycle.view_checklist",
+        "lifecycle.view_checklistitem",
+        "lifecycle.change_checklistitem",
         "compliance.view_policy",
         "compliance.view_acknowledgement",
         "compliance.add_acknowledgement",

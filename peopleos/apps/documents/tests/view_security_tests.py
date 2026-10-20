@@ -68,10 +68,17 @@ class TestPersonDocumentListView:
 
         assert client.get(_list_url(report)).status_code == 403
 
-    def test_finance_is_refused(self, client):
+    def test_finance_can_see_their_own(self, client):
+        finance = UserFactory(role=roles.FINANCE)
+        person = PersonFactory(user=finance)
+        client.force_login(finance)
+
+        assert client.get(_list_url(person)).status_code == 200
+
+    def test_finance_cannot_see_a_strangers(self, client):
         client.force_login(UserFactory(role=roles.FINANCE))
 
-        assert client.get(_list_url(PersonFactory())).status_code == 403
+        assert client.get(_list_url(PersonFactory())).status_code == 404
 
     def test_a_user_with_no_role_is_refused(self, client):
         client.force_login(UserFactory(can_access=False))
@@ -183,13 +190,22 @@ class TestDocumentDownloadView:
 
         assert client.get(_download_url(DocumentFactory(person=report))).status_code == 403
 
-    def test_finance_cannot(self, client):
+    def test_finance_can_download_their_own(self, client):
+        finance = UserFactory(role=roles.FINANCE)
+        person = PersonFactory(user=finance)
+        doc = DocumentFactory(person=person)
+        client.force_login(finance)
+
+        assert client.get(_download_url(doc)).status_code == 200
+
+    def test_finance_cannot_download_a_strangers(self, client):
         client.force_login(UserFactory(role=roles.FINANCE))
 
-        assert client.get(_download_url(DocumentFactory())).status_code == 403
+        assert client.get(_download_url(DocumentFactory())).status_code == 404
 
     def test_the_executive_director_cannot_either(self, client):
-        """He sees what is coming up across the Group and not the files
+        """The ED's Person scope is group-wide, so view_document would let them
+        reach every file in the vault. They see expiry alerts, not the files
         themselves. If that is wrong it is one line, but it should be decided
         rather than arrived at."""
         client.force_login(UserFactory(role=roles.EXECUTIVE_DIRECTOR))
@@ -246,7 +262,7 @@ class TestEveryAttemptLeavesATrace:
         is nothing recorded here - the 403 is the record. Stated as a test so
         the absence is deliberate rather than an oversight somebody finds later.
         """
-        client.force_login(UserFactory(role=roles.FINANCE))
+        client.force_login(UserFactory(role=roles.TEAM_LEAD))
         document = DocumentFactory()
 
         assert client.get(_download_url(document)).status_code == 403
