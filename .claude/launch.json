@@ -3,7 +3,7 @@
   "configurations": [
     {
       "name": "peopleos",
-      "runtimeExecutable": ".venv/bin/python",
+      "runtimeExecutable": "python",
       "runtimeArgs": ["manage.py", "runserver", "8000"],
       "port": 8000
     }

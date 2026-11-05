@@ -19,6 +19,9 @@
     {% if perms.people.view_assignment %}
       <a href="{% url 'people.OrgChartView' %}" class="{% if request.resolver_match.url_name == 'people.OrgChartView' %}active{% endif %}">{% trans "Org chart" %}</a>
     {% endif %}
+    {% if perms.pay.view_payslip and request.user.has_staff_record %}
+      <a href="{% url 'pay.MyPayslipsView' %}" class="{% if request.resolver_match.url_name == 'pay.MyPayslipsView' %}active{% endif %}">{% trans "My payslips" %}</a>
+    {% endif %}
     {% if perms.leave.view_leaverequest and request.user.has_staff_record %}
       <a href="{% url 'leave.MyLeaveListView' %}" class="{% if request.resolver_match.url_name == 'leave.MyLeaveListView' %}active{% endif %}">{% trans "My leave" %}</a>
     {% endif %}
@@ -50,6 +53,9 @@
     {% endif %}
     {% if perms.compliance.view_acknowledgement %}
       <a href="{% url 'compliance.AcknowledgementReportView' %}" class="{% if request.resolver_match.url_name == 'compliance.AcknowledgementReportView' %}active{% endif %}">{% trans "Acknowledgements" %}</a>
+    {% endif %}
+    {% if perms.pay.view_payrollrun %}
+      <a href="{% url 'pay.PayrollRunListView' %}" class="{% if request.resolver_match.url_name == 'pay.PayrollRunListView' %}active{% endif %}">{% trans "Payroll" %}</a>
     {% endif %}
     {% if perms.assets.view_asset %}
       <a href="{% url 'assets.AssetListView' %}" class="{% if request.resolver_match.url_name == 'assets.AssetListView' %}active{% endif %}">{% trans "Assets" %}</a>
