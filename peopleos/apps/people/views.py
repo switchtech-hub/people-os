@@ -106,7 +106,7 @@ class PersonDetailView(
         context["invitation_count"] = len(invitations)
         context["employments"] = (
             self.object.employments.select_related("employer")
-            .prefetch_related("salary_records")
+            .prefetch_related("salary_records", "deductions__deduction_type", "benefits__benefit_type")
             .order_by("-start_date")
         )
         context["current_employment"] = self.object.employments.current().select_related("employer").first()

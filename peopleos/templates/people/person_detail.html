@@ -224,6 +224,54 @@ permission. A team lead reaches a colleague's page and sees the first card only.
             </tbody>
           </table>
         {% endif %}
+
+        {% if perms.pay.view_payslip %}
+          <h3 class="h6 mt-3 mb-1">{% trans "Deductions" %}</h3>
+          <table class="table table-sm mb-0">
+            <thead><tr>
+              <th class="fw-normal text-muted">{% trans "Type" %}</th>
+              <th class="fw-normal text-muted">{% trans "Rate / Amount" %}</th>
+              <th class="fw-normal text-muted">{% trans "From" %}</th>
+              <th class="fw-normal text-muted">{% trans "To" %}</th>
+            </tr></thead>
+            <tbody>
+              {% for ded in employment.deductions.all %}
+                <tr>
+                  <td>{{ ded.deduction_type.name }}</td>
+                  <td>{% if ded.fixed_amount %}&#8358;{{ ded.fixed_amount|floatformat:2 }}{% elif ded.effective_rate %}{{ ded.effective_rate }}%{% else %}<span class="text-muted">{% trans "external" %}</span>{% endif %}</td>
+                  <td>{{ ded.effective_from|date:"j M Y" }}</td>
+                  <td>{% if ded.effective_to %}{{ ded.effective_to|date:"j M Y" }}{% else %}<span class="text-muted">{% trans "current" %}</span>{% endif %}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="4" class="text-muted">{% trans "No deductions." %}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+
+          <h3 class="h6 mt-3 mb-1">{% trans "Benefits" %}</h3>
+          <table class="table table-sm mb-0">
+            <thead><tr>
+              <th class="fw-normal text-muted">{% trans "Type" %}</th>
+              <th class="fw-normal text-muted">{% trans "Monthly amount" %}</th>
+              <th class="fw-normal text-muted">{% trans "Provider" %}</th>
+              <th class="fw-normal text-muted">{% trans "From" %}</th>
+              <th class="fw-normal text-muted">{% trans "To" %}</th>
+            </tr></thead>
+            <tbody>
+              {% for ben in employment.benefits.all %}
+                <tr>
+                  <td>{{ ben.benefit_type.name }}</td>
+                  <td>&#8358;{{ ben.monthly_amount|floatformat:2 }}</td>
+                  <td>{{ ben.provider_name|default:"-" }}</td>
+                  <td>{{ ben.effective_from|date:"j M Y" }}</td>
+                  <td>{% if ben.effective_to %}{{ ben.effective_to|date:"j M Y" }}{% else %}<span class="text-muted">{% trans "current" %}</span>{% endif %}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="5" class="text-muted">{% trans "No benefits." %}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% endif %}
       </div>
     {% empty %}
       <p class="text-muted small mb-0">{% trans "No employment recorded." %}</p>
