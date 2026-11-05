@@ -1,0 +1,49 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Payroll runs" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "Payroll runs" %}{% endblock %}
+{% block content %}
+  <div class="d-flex justify-content-end mb-3">
+    {% if perms.pay.add_payrollrun %}
+      <a class="btn btn-sm btn-primary" href="{% url 'pay.PayrollRunCreateView' %}">{% trans "New run" %}</a>
+    {% endif %}
+  </div>
+  <div class="card bg-white p-4">
+    {% if runs %}
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th>{% trans "Entity" %}</th>
+            <th>{% trans "Period" %}</th>
+            <th>{% trans "Status" %}</th>
+            <th class="text-end">{% trans "Headcount" %}</th>
+            <th class="text-end">{% trans "Total gross" %}</th>
+            <th class="text-end">{% trans "Total net" %}</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for run in runs %}
+            <tr>
+              <td>{{ run.entity.code }}</td>
+              <td class="text-nowrap">{{ run.period_label }}</td>
+              <td>
+                <span class="badge bg-{% if run.status == 'DISBURSED' %}success{% elif run.status == 'APPROVED' %}primary{% elif run.status == 'REVIEWED' %}info{% elif run.status == 'CALCULATED' %}warning text-dark{% else %}secondary{% endif %}">
+                  {{ run.get_status_display }}
+                </span>
+              </td>
+              <td class="text-end">{{ run.headcount }}</td>
+              <td class="text-end">{{ run.total_gross|floatformat:2 }}</td>
+              <td class="text-end">{{ run.total_net|floatformat:2 }}</td>
+              <td class="text-end">
+                <a class="btn btn-sm btn-outline-secondary" href="{% url 'pay.PayrollRunDetailView' run.pk %}">{% trans "View" %}</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "No payroll runs yet." %}</p>
+    {% endif %}
+  </div>
+{% endblock %}

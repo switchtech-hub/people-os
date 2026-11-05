@@ -1,0 +1,38 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "My payslips" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "My payslips" %}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4">
+    {% if payslips %}
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th>{% trans "Period" %}</th>
+            <th>{% trans "Entity" %}</th>
+            <th class="text-end">{% trans "Gross" %}</th>
+            <th class="text-end">{% trans "Deductions" %}</th>
+            <th class="text-end">{% trans "Net pay" %}</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for payslip in payslips %}
+            <tr>
+              <td class="text-nowrap">{{ payslip.payroll_run.period_label }}</td>
+              <td>{{ payslip.payroll_run.entity.code }}</td>
+              <td class="text-end">{{ payslip.monthly_gross|floatformat:2 }}</td>
+              <td class="text-end">{{ payslip.total_deductions|floatformat:2 }}</td>
+              <td class="text-end">{{ payslip.net_pay|floatformat:2 }}</td>
+              <td class="text-end">
+                <a class="btn btn-sm btn-outline-secondary" href="{% url 'pay.PayslipDetailView' payslip.pk %}">{% trans "View" %}</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "No payslips yet." %}</p>
+    {% endif %}
+  </div>
+{% endblock %}

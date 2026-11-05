@@ -14,6 +14,7 @@ urlpatterns = [
     path("policies/", include("peopleos.apps.compliance.urls")),
     path("assets/", include("peopleos.apps.assets.urls")),
     path("tasks/", include("peopleos.apps.lifecycle.urls")),
+    path("pay/", include("peopleos.apps.pay.urls")),
     path("admin/", admin.site.urls),
     path("", include("peopleos.apps.core.urls")),
 ]

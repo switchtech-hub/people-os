@@ -1,0 +1,87 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Payslip" %} — {{ payslip.payroll_run.period_label }} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "Payslip" %} — {{ payslip.payroll_run.period_label }}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4" style="max-width: 700px;">
+    <div class="row mb-3">
+      <div class="col-6">
+        <div class="text-muted small">{% trans "Employee" %}</div>
+        <div class="fw-bold">{{ payslip.person.legal_name }}</div>
+      </div>
+      <div class="col-6 text-end">
+        <div class="text-muted small">{% trans "Period" %}</div>
+        <div class="fw-bold">{{ payslip.payroll_run.period_label }}</div>
+      </div>
+    </div>
+    <div class="row mb-3">
+      <div class="col-6">
+        <div class="text-muted small">{% trans "Entity" %}</div>
+        <div>{{ payslip.payroll_run.entity.name }}</div>
+      </div>
+      <div class="col-6 text-end">
+        <div class="text-muted small">{% trans "Annual gross" %}</div>
+        <div>{{ payslip.annual_gross|floatformat:2 }}</div>
+      </div>
+    </div>
+
+    <hr>
+    <h6>{% trans "Earnings" %}</h6>
+    <table class="table table-sm mb-3">
+      <tbody>
+        {% for line in earnings %}
+          <tr>
+            <td>{{ line.name }}</td>
+            <td class="text-end">{{ line.amount|floatformat:2 }}</td>
+          </tr>
+        {% endfor %}
+        <tr class="fw-bold">
+          <td>{% trans "Total earnings" %}</td>
+          <td class="text-end">{{ payslip.total_earnings|floatformat:2 }}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    {% if deductions %}
+      <h6>{% trans "Deductions" %}</h6>
+      <table class="table table-sm mb-3">
+        <tbody>
+          {% for line in deductions %}
+            <tr>
+              <td>{{ line.name }}</td>
+              <td class="text-end">{{ line.amount|floatformat:2 }}</td>
+            </tr>
+          {% endfor %}
+          <tr class="fw-bold">
+            <td>{% trans "Total deductions" %}</td>
+            <td class="text-end">{{ payslip.total_deductions|floatformat:2 }}</td>
+          </tr>
+        </tbody>
+      </table>
+    {% endif %}
+
+    {% if benefits %}
+      <h6>{% trans "Benefits" %}</h6>
+      <table class="table table-sm mb-3">
+        <tbody>
+          {% for line in benefits %}
+            <tr>
+              <td>{{ line.name }}</td>
+              <td class="text-end">{{ line.amount|floatformat:2 }}</td>
+            </tr>
+          {% endfor %}
+          <tr class="fw-bold">
+            <td>{% trans "Total benefits" %}</td>
+            <td class="text-end">{{ payslip.total_benefits|floatformat:2 }}</td>
+          </tr>
+        </tbody>
+      </table>
+    {% endif %}
+
+    <hr>
+    <div class="d-flex justify-content-between fw-bold fs-5">
+      <span>{% trans "Net pay" %}</span>
+      <span>{{ payslip.net_pay|floatformat:2 }}</span>
+    </div>
+  </div>
+{% endblock %}

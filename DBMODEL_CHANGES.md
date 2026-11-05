@@ -13,6 +13,24 @@ Format:
 
 ---
 
+## 2026-10-31 — Stage 9 Pay app (Festus Oyebami)
+
+- `pay/0001_initial.py` — the full payroll data model.
+- **SalaryStructure / SalaryStructureLine** — named templates that split gross into
+  components (basic, housing, transport, other). Lines are unique per code within a
+  structure. Optional entity FK; null means group-wide.
+- **DeductionType / BenefitType** — configuration tables for statutory and voluntary
+  deductions and employer-provided benefits.
+- **Deduction / Benefit** — per-employment effective-dated records linking an employment
+  to a type with an optional rate override or fixed amount.
+- **PayrollRun** — one month's payroll for one entity. State machine:
+  DRAFT → CALCULATED → REVIEWED → APPROVED → DISBURSED.
+  Unique constraint on (entity, period_year, period_month).
+- **Payslip / PayslipLine** — point-in-time pay records. One payslip per person per run.
+  Lines capture component names and amounts at calculation time.
+- **AuditExport** — immutable log of who exported payroll data and when.
+- Backwards compatible: yes (new tables only).
+
 ## 2026-09-10 — `ProfileChangeRequest` (Festus Oyebami)
 
 - `people/0005_profilechangerequest.py` — one new table.

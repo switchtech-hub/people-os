@@ -66,6 +66,9 @@ RECORD_TYPE_OF: dict[str, str] = {
     # and who wrote each note.
     "compliance.Breach": RecordType.BREACH,
     "compliance.BreachNote": RecordType.BREACH,
+    "pay.PayrollRun": RecordType.EMPLOYMENT,
+    "pay.Payslip": RecordType.EMPLOYMENT,
+    "pay.AuditExport": RecordType.EMPLOYMENT,
 }
 
 

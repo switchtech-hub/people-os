@@ -120,6 +120,12 @@ EXPORTS: dict[str, Export] = {
     # other actor link.
     "compliance.Breach": Export("Breaches you closed", actor=("closed_by",)),
     "compliance.BreachNote": Export("Notes you wrote on a breach", actor=("noted_by",)),
+    "pay.PayrollRun": Export(
+        "Payroll runs you acted on",
+        actor=("calculated_by", "reviewed_by", "approved_by", "disbursed_by"),
+    ),
+    "pay.Payslip": Export("Your payslips", subject=("person",)),
+    "pay.AuditExport": Export("Payroll exports you created", actor=("exported_by",)),
 }
 
 

@@ -75,6 +75,9 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         # reading half to their own record.
         "compliance.view_acknowledgement",
         "compliance.add_acknowledgement",
+        # Their own payslips. Scope narrows to the employee's own person
+        # record so holding view_payslip is not access to everyone's pay.
+        "pay.view_payslip",
     ),
     TEAM_LEAD: (
         "accounts.access_application",
@@ -240,6 +243,13 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "people.add_profilechangerequest",
         "people.view_profilechangerequest",
         "people.change_profilechangerequest",
+        # Payroll — HR creates, calculates, reviews, exports. The full run
+        # lifecycle is HR's to drive; Finance approves and disburses.
+        "pay.view_payrollrun",
+        "pay.add_payrollrun",
+        "pay.change_payrollrun",
+        "pay.view_payslip",
+        "pay.view_auditexport",
     ),
     FINANCE: (
         "accounts.access_application",
@@ -277,6 +287,12 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "compliance.view_statutoryobligation",
         "compliance.view_obligationinstance",
         "compliance.change_obligationinstance",
+        # Payroll — Finance approves, disburses, and exports alongside HR.
+        "pay.view_payrollrun",
+        "pay.add_payrollrun",
+        "pay.change_payrollrun",
+        "pay.view_payslip",
+        "pay.view_auditexport",
     ),
     EXECUTIVE_DIRECTOR: (
         "accounts.access_application",
@@ -307,6 +323,11 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         # the role takes everywhere else.
         "compliance.view_breach",
         "compliance.view_breachnote",
+        # Payroll oversight — view only, the same shape the role takes
+        # everywhere else.
+        "pay.view_payrollrun",
+        "pay.view_payslip",
+        "pay.view_auditexport",
     ),
 }
 

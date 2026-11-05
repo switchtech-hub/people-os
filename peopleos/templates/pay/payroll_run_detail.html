@@ -1,0 +1,134 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{{ run.period_label }} — {{ run.entity.code }} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{{ run.entity.code }} — {{ run.period_label }}{% endblock %}
+{% block content %}
+  <div class="row g-3 mb-4">
+    <div class="col-md-3">
+      <div class="card bg-white p-3 text-center">
+        <div class="text-muted small">{% trans "Status" %}</div>
+        <div class="fw-bold">
+          <span class="badge bg-{% if run.status == 'DISBURSED' %}success{% elif run.status == 'APPROVED' %}primary{% elif run.status == 'REVIEWED' %}info{% elif run.status == 'CALCULATED' %}warning text-dark{% else %}secondary{% endif %}">
+            {{ run.get_status_display }}
+          </span>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card bg-white p-3 text-center">
+        <div class="text-muted small">{% trans "Headcount" %}</div>
+        <div class="fw-bold">{{ run.headcount }}</div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card bg-white p-3 text-center">
+        <div class="text-muted small">{% trans "Total gross" %}</div>
+        <div class="fw-bold">{{ run.total_gross|floatformat:2 }}</div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card bg-white p-3 text-center">
+        <div class="text-muted small">{% trans "Total net" %}</div>
+        <div class="fw-bold">{{ run.total_net|floatformat:2 }}</div>
+      </div>
+    </div>
+  </div>
+
+  {% if perms.pay.change_payrollrun %}
+    <div class="d-flex gap-2 mb-4">
+      {% if run.status == "DRAFT" %}
+        <form method="post" action="{% url 'pay.CalculateRunView' run.pk %}">
+          {% csrf_token %}
+          <button class="btn btn-sm btn-primary">{% trans "Calculate" %}</button>
+        </form>
+      {% endif %}
+      {% if run.status == "CALCULATED" %}
+        <form method="post" action="{% url 'pay.ReviewRunView' run.pk %}">
+          {% csrf_token %}
+          <button class="btn btn-sm btn-primary">{% trans "Mark as reviewed" %}</button>
+        </form>
+        <form method="post" action="{% url 'pay.RecalculateRunView' run.pk %}">
+          {% csrf_token %}
+          <button class="btn btn-sm btn-outline-secondary">{% trans "Back to draft" %}</button>
+        </form>
+      {% endif %}
+      {% if run.status == "REVIEWED" %}
+        <form method="post" action="{% url 'pay.ApproveRunView' run.pk %}">
+          {% csrf_token %}
+          <button class="btn btn-sm btn-primary">{% trans "Approve" %}</button>
+        </form>
+        <form method="post" action="{% url 'pay.RecalculateRunView' run.pk %}">
+          {% csrf_token %}
+          <button class="btn btn-sm btn-outline-secondary">{% trans "Back to draft" %}</button>
+        </form>
+      {% endif %}
+      {% if run.status == "APPROVED" %}
+        <form method="post" action="{% url 'pay.DisburseRunView' run.pk %}">
+          {% csrf_token %}
+          <button class="btn btn-sm btn-primary">{% trans "Mark as disbursed" %}</button>
+        </form>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  {% if run.headcount > 0 %}
+    <div class="d-flex gap-2 mb-3">
+      <a class="btn btn-sm btn-outline-secondary" href="{% url 'pay.ExportScheduleView' run.pk %}">{% trans "Export payment schedule" %}</a>
+      <a class="btn btn-sm btn-outline-secondary" href="{% url 'pay.ExportStatutoryView' run.pk %}">{% trans "Export statutory returns" %}</a>
+    </div>
+  {% endif %}
+
+  <div class="card bg-white p-4">
+    <h5>{% trans "Payslips" %}</h5>
+    {% if payslips %}
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th>{% trans "Employee" %}</th>
+            <th class="text-end">{% trans "Monthly gross" %}</th>
+            <th class="text-end">{% trans "Deductions" %}</th>
+            <th class="text-end">{% trans "Net pay" %}</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for payslip in payslips %}
+            <tr>
+              <td>{{ payslip.person.legal_name }}</td>
+              <td class="text-end">{{ payslip.monthly_gross|floatformat:2 }}</td>
+              <td class="text-end">{{ payslip.total_deductions|floatformat:2 }}</td>
+              <td class="text-end">{{ payslip.net_pay|floatformat:2 }}</td>
+              <td class="text-end">
+                <a class="btn btn-sm btn-outline-secondary" href="{% url 'pay.PayslipDetailView' payslip.pk %}">{% trans "View" %}</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "No payslips yet. Calculate the run to generate them." %}</p>
+    {% endif %}
+  </div>
+
+  <div class="card bg-white p-4 mt-3">
+    <h5>{% trans "Audit trail" %}</h5>
+    <dl class="row mb-0">
+      {% if run.calculated_by %}
+        <dt class="col-sm-3">{% trans "Calculated" %}</dt>
+        <dd class="col-sm-9">{{ run.calculated_by.full_name|default:run.calculated_by.email }}, {{ run.calculated_at|date:"j M Y H:i" }}</dd>
+      {% endif %}
+      {% if run.reviewed_by %}
+        <dt class="col-sm-3">{% trans "Reviewed" %}</dt>
+        <dd class="col-sm-9">{{ run.reviewed_by.full_name|default:run.reviewed_by.email }}, {{ run.reviewed_at|date:"j M Y H:i" }}</dd>
+      {% endif %}
+      {% if run.approved_by %}
+        <dt class="col-sm-3">{% trans "Approved" %}</dt>
+        <dd class="col-sm-9">{{ run.approved_by.full_name|default:run.approved_by.email }}, {{ run.approved_at|date:"j M Y H:i" }}</dd>
+      {% endif %}
+      {% if run.disbursed_by %}
+        <dt class="col-sm-3">{% trans "Disbursed" %}</dt>
+        <dd class="col-sm-9">{{ run.disbursed_by.full_name|default:run.disbursed_by.email }}, {{ run.disbursed_at|date:"j M Y H:i" }}</dd>
+      {% endif %}
+    </dl>
+  </div>
+{% endblock %}

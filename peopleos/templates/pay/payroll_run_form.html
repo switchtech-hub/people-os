@@ -1,0 +1,32 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "New payroll run" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "New payroll run" %}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4" style="max-width: 500px;">
+    <form method="post">
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <div class="alert alert-danger">
+          {% for error in form.non_field_errors %}
+            <p class="mb-0">{{ error }}</p>
+          {% endfor %}
+        </div>
+      {% endif %}
+      {% for field in form %}
+        <div class="mb-3">
+          <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.errors %}
+            <div class="invalid-feedback d-block">{{ field.errors.0 }}</div>
+          {% endif %}
+          {% if field.help_text %}
+            <div class="form-text">{{ field.help_text }}</div>
+          {% endif %}
+        </div>
+      {% endfor %}
+      <button type="submit" class="btn btn-sm btn-primary">{% trans "Create run" %}</button>
+      <a class="btn btn-sm btn-outline-secondary ms-2" href="{% url 'pay.PayrollRunListView' %}">{% trans "Cancel" %}</a>
+    </form>
+  </div>
+{% endblock %}
