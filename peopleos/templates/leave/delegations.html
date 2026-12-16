@@ -1,0 +1,39 @@
+{% extends "app_base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Approval delegations" %} · {% trans "People OS" %}{% endblock %}
+{% block page_title %}{% trans "Approval delegations" %}{% endblock %}
+{% block content %}
+  <div class="card bg-white p-4">
+    {% if perms.leave.add_approvaldelegation %}
+      <div class="mb-3">
+        <a class="btn btn-sm btn-primary" href="{% url 'leave.DelegationCreateView' %}">{% trans "New delegation" %}</a>
+      </div>
+    {% endif %}
+    {% if delegations %}
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th>{% trans "Approver" %}</th>
+            <th>{% trans "Delegate" %}</th>
+            <th>{% trans "From" %}</th>
+            <th>{% trans "To" %}</th>
+            <th>{% trans "Reason" %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for d in delegations %}
+            <tr>
+              <td>{{ d.approver.display_name }}</td>
+              <td>{{ d.delegate.display_name }}</td>
+              <td>{{ d.start_date|date:"j M Y" }}</td>
+              <td>{{ d.end_date|date:"j M Y" }}</td>
+              <td>{{ d.reason }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="text-muted small mb-0">{% trans "No delegations." %}</p>
+    {% endif %}
+  </div>
+{% endblock %}

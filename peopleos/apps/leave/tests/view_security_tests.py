@@ -459,3 +459,150 @@ class TestHalfDaysThroughTheForm:
         )
 
         assert LeaveRequest.objects.get(person=person).days == Decimal("0.5")
+
+
+class TestDelegationListView:
+    URL = "leave.DelegationListView"
+
+    def test_an_anonymous_visitor_is_sent_to_sign_in(self, client):
+        response = client.get(reverse(self.URL))
+
+        assert response.status_code == 302
+        assert "/accounts/login/" in response["Location"]
+
+    def test_hr_may_see_it(self, client):
+        user = UserFactory(role=roles.HR)
+        PersonFactory(user=user)
+        client.force_login(user)
+
+        assert client.get(reverse(self.URL)).status_code == 200
+
+    @pytest.mark.parametrize("role", [roles.EMPLOYEE, roles.TEAM_LEAD, roles.FINANCE, roles.EXECUTIVE_DIRECTOR])
+    def test_nobody_else_may(self, client, role):
+        client.force_login(UserFactory(role=role))
+
+        assert client.get(reverse(self.URL)).status_code == 403
+
+
+class TestDelegationCreateView:
+    URL = "leave.DelegationCreateView"
+
+    def test_an_anonymous_visitor_is_sent_to_sign_in(self, client):
+        response = client.get(reverse(self.URL))
+
+        assert response.status_code == 302
+        assert "/accounts/login/" in response["Location"]
+
+    def test_hr_may_open_the_form(self, client):
+        user = UserFactory(role=roles.HR)
+        PersonFactory(user=user)
+        client.force_login(user)
+
+        assert client.get(reverse(self.URL)).status_code == 200
+
+    @pytest.mark.parametrize("role", [roles.EMPLOYEE, roles.TEAM_LEAD, roles.FINANCE, roles.EXECUTIVE_DIRECTOR])
+    def test_nobody_else_may(self, client, role):
+        client.force_login(UserFactory(role=role))
+
+        assert client.get(reverse(self.URL)).status_code == 403
+
+    def test_hr_may_create_a_delegation(self, client):
+        user = UserFactory(role=roles.HR)
+        PersonFactory(user=user)
+        client.force_login(user)
+        approver = PersonFactory()
+        delegate = PersonFactory()
+
+        response = client.post(
+            reverse(self.URL),
+            {
+                "approver": approver.pk,
+                "delegate": delegate.pk,
+                "start_date": "2026-07-01",
+                "end_date": "2026-07-15",
+                "reason": "On leave",
+            },
+        )
+
+        from peopleos.apps.leave.models import ApprovalDelegation
+
+        assert response.status_code == 302
+        assert ApprovalDelegation.objects.filter(approver=approver, delegate=delegate).exists()
+
+    def test_same_person_as_approver_and_delegate_is_rejected(self, client):
+        user = UserFactory(role=roles.HR)
+        PersonFactory(user=user)
+        client.force_login(user)
+        person = PersonFactory()
+
+        response = client.post(
+            reverse(self.URL),
+            {
+                "approver": person.pk,
+                "delegate": person.pk,
+                "start_date": "2026-07-01",
+                "end_date": "2026-07-15",
+                "reason": "On leave",
+            },
+        )
+
+        assert response.status_code == 200
+        assert b"different person" in response.content
+
+    def test_end_before_start_is_rejected(self, client):
+        user = UserFactory(role=roles.HR)
+        PersonFactory(user=user)
+        client.force_login(user)
+
+        response = client.post(
+            reverse(self.URL),
+            {
+                "approver": PersonFactory().pk,
+                "delegate": PersonFactory().pk,
+                "start_date": "2026-07-15",
+                "end_date": "2026-07-01",
+                "reason": "On leave",
+            },
+        )
+
+        assert response.status_code == 200
+        assert b"cannot be before" in response.content
+
+
+class TestDelegationQueryCount:
+    def test_the_query_count_does_not_grow_with_the_number_of_delegations(self, client):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from peopleos.apps.leave.models import ApprovalDelegation
+
+        user = UserFactory(role=roles.HR)
+        PersonFactory(user=user)
+        client.force_login(user)
+
+        for _ in range(5):
+            ApprovalDelegation.objects.create(
+                approver=PersonFactory(),
+                delegate=PersonFactory(),
+                start_date=dt.date(2026, 7, 1),
+                end_date=dt.date(2026, 7, 15),
+            )
+
+        with CaptureQueriesContext(connection) as ctx:
+            response = client.get(reverse("leave.DelegationListView"))
+
+        assert response.status_code == 200
+        baseline = len(ctx)
+
+        for _ in range(5):
+            ApprovalDelegation.objects.create(
+                approver=PersonFactory(),
+                delegate=PersonFactory(),
+                start_date=dt.date(2026, 8, 1),
+                end_date=dt.date(2026, 8, 15),
+            )
+
+        with CaptureQueriesContext(connection) as ctx2:
+            client.get(reverse("leave.DelegationListView"))
+
+        assert len(ctx2) == baseline

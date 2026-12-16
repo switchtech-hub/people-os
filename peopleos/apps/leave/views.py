@@ -19,8 +19,8 @@ from django.utils.translation import gettext_lazy as _
 from django.views.generic import FormView, ListView, TemplateView, View
 
 from peopleos.apps.leave import approval, workflow
-from peopleos.apps.leave.forms import LeaveRequestForm, RefuseLeaveForm
-from peopleos.apps.leave.models import LeaveLedgerEntry, LeaveRequest
+from peopleos.apps.leave.forms import ApprovalDelegationForm, LeaveRequestForm, RefuseLeaveForm
+from peopleos.apps.leave.models import ApprovalDelegation, LeaveLedgerEntry, LeaveRequest
 from peopleos.apps.people.models import Person
 
 
@@ -235,3 +235,36 @@ class TeamCalendarView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
             today,
             today + dt.timedelta(days=self.HORIZON_DAYS),
         ).select_related("person")
+
+
+class DelegationListView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
+    template_name = "leave/delegations.html"
+    permission_required = "leave.view_approvaldelegation"
+    context_object_name = "delegations"
+
+    def get_queryset(self) -> QuerySet:
+        in_scope = Person.objects.visible_to(self.request.user)
+        return (
+            ApprovalDelegation.objects.filter(
+                approver__in=in_scope,
+                delegate__in=in_scope,
+            )
+            .select_related("approver", "delegate")
+            .order_by("-start_date")
+        )
+
+
+class DelegationCreateView(LoginRequiredMixin, PermissionRequiredMixin, FormView):
+    template_name = "leave/delegation_form.html"
+    permission_required = "leave.add_approvaldelegation"
+    form_class = ApprovalDelegationForm
+
+    def get_form_kwargs(self) -> dict[str, Any]:
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.request.user
+        return kwargs
+
+    def form_valid(self, form):  # type: ignore[no-untyped-def]
+        form.save()
+        messages.success(self.request, _("Delegation created."))
+        return redirect("leave.DelegationListView")
