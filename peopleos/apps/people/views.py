@@ -45,9 +45,18 @@ from peopleos.apps.people.forms import (
     PersonForm,
     RejectChangeForm,
     StartEmploymentForm,
+    StatutoryIdentityForm,
     change_request_form_class,
 )
-from peopleos.apps.people.models import BankAccount, ContactDetail, Employment, NextOfKin, Person, ProfileChangeRequest
+from peopleos.apps.people.models import (
+    BankAccount,
+    ContactDetail,
+    Employment,
+    NextOfKin,
+    Person,
+    ProfileChangeRequest,
+    StatutoryIdentity,
+)
 
 
 class PersonScopedMixin:
@@ -352,6 +361,14 @@ class EditBankAccountView(LoginRequiredMixin, PermissionRequiredMixin, SingleSec
     form_class = BankAccountForm
     model = BankAccount
     section_label = "Bank account"
+
+
+class EditStatutoryIdentityView(LoginRequiredMixin, PermissionRequiredMixin, SingleSectionEditorMixin, UpdateView):
+    template_name = "people/person_section_form.html"
+    permission_required = "people.change_statutoryidentity"
+    form_class = StatutoryIdentityForm
+    model = StatutoryIdentity
+    section_label = "Statutory"
 
 
 class AddNextOfKinView(LoginRequiredMixin, PermissionRequiredMixin, PersonSectionEditorMixin, CreateView):
