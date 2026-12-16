@@ -72,6 +72,19 @@ jobs:
           name: coverage
           path: coverage.xml
 
+  security:
+    name: Security checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install pip-audit
+      - name: Audit dependencies
+        run: pip-audit -r requirements/common.pip
+
   pr-size:
     name: Pull request size
     if: github.event_name == 'pull_request'
@@ -91,3 +104,19 @@ jobs:
             echo "::warning::Diff is $CHANGED lines. A roadmap step should be under 400."
             echo "Say so in the PR so the next step can be split."
           fi
+
+  gate:
+    name: CI gate
+    needs: [quality, test, security]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: All checks passed
+        run: |
+          if [ "${{ needs.quality.result }}" != "success" ] || \
+             [ "${{ needs.test.result }}" != "success" ] || \
+             [ "${{ needs.security.result }}" != "success" ]; then
+            echo "::error::One or more required checks failed."
+            exit 1
+          fi
+          echo "All required checks passed."
