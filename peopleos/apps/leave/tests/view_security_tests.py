@@ -528,3 +528,81 @@ class TestDelegationCreateView:
 
         assert response.status_code == 302
         assert ApprovalDelegation.objects.filter(approver=approver, delegate=delegate).exists()
+
+    def test_same_person_as_approver_and_delegate_is_rejected(self, client):
+        user = UserFactory(role=roles.HR)
+        PersonFactory(user=user)
+        client.force_login(user)
+        person = PersonFactory()
+
+        response = client.post(
+            reverse(self.URL),
+            {
+                "approver": person.pk,
+                "delegate": person.pk,
+                "start_date": "2026-07-01",
+                "end_date": "2026-07-15",
+                "reason": "On leave",
+            },
+        )
+
+        assert response.status_code == 200
+        assert b"different person" in response.content
+
+    def test_end_before_start_is_rejected(self, client):
+        user = UserFactory(role=roles.HR)
+        PersonFactory(user=user)
+        client.force_login(user)
+
+        response = client.post(
+            reverse(self.URL),
+            {
+                "approver": PersonFactory().pk,
+                "delegate": PersonFactory().pk,
+                "start_date": "2026-07-15",
+                "end_date": "2026-07-01",
+                "reason": "On leave",
+            },
+        )
+
+        assert response.status_code == 200
+        assert b"cannot be before" in response.content
+
+
+class TestDelegationQueryCount:
+    def test_the_query_count_does_not_grow_with_the_number_of_delegations(self, client):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from peopleos.apps.leave.models import ApprovalDelegation
+
+        user = UserFactory(role=roles.HR)
+        PersonFactory(user=user)
+        client.force_login(user)
+
+        for _ in range(5):
+            ApprovalDelegation.objects.create(
+                approver=PersonFactory(),
+                delegate=PersonFactory(),
+                start_date=dt.date(2026, 7, 1),
+                end_date=dt.date(2026, 7, 15),
+            )
+
+        with CaptureQueriesContext(connection) as ctx:
+            response = client.get(reverse("leave.DelegationListView"))
+
+        assert response.status_code == 200
+        baseline = len(ctx)
+
+        for _ in range(5):
+            ApprovalDelegation.objects.create(
+                approver=PersonFactory(),
+                delegate=PersonFactory(),
+                start_date=dt.date(2026, 8, 1),
+                end_date=dt.date(2026, 8, 15),
+            )
+
+        with CaptureQueriesContext(connection) as ctx2:
+            client.get(reverse("leave.DelegationListView"))
+
+        assert len(ctx2) == baseline

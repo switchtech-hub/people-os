@@ -243,9 +243,11 @@ class DelegationListView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
     context_object_name = "delegations"
 
     def get_queryset(self) -> QuerySet:
+        in_scope = Person.objects.visible_to(self.request.user)
         return (
             ApprovalDelegation.objects.filter(
-                approver__in=Person.objects.visible_to(self.request.user),
+                approver__in=in_scope,
+                delegate__in=in_scope,
             )
             .select_related("approver", "delegate")
             .order_by("-start_date")

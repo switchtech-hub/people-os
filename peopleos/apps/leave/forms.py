@@ -70,6 +70,16 @@ class ApprovalDelegationForm(forms.ModelForm):
         for name in ("approver", "delegate"):
             self.fields[name].widget.attrs["class"] = "form-select"
 
+    def clean(self):  # type: ignore[no-untyped-def]
+        cleaned = super().clean()
+        start, end = cleaned.get("start_date"), cleaned.get("end_date")
+        if start and end and end < start:
+            self.add_error("end_date", _("The end date cannot be before the start."))
+        approver, delegate = cleaned.get("approver"), cleaned.get("delegate")
+        if approver and delegate and approver == delegate:
+            self.add_error("delegate", _("The delegate must be a different person."))
+        return cleaned
+
 
 class RefuseLeaveForm(forms.Form):
     """A refusal needs a reason, and the form is the first place to say so."""
