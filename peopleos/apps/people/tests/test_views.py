@@ -128,11 +128,10 @@ class TestWriting:
 
     def test_hr_can_add_someone_to_the_register(self, client):
         client.force_login(UserFactory(role=roles.HR))
+        url = reverse("people.PersonCreateView")
+        token = self._get_token(client, url)
 
-        client.post(
-            reverse("people.PersonCreateView"),
-            {"legal_name": "Ada Example", "preferred_name": "Ada", "gender": "F", "is_active": "on"},
-        )
+        client.post(url, {"legal_name": "Ada Example", "preferred_name": "Ada", "gender": "F", "is_active": "on", "_form_token": token})
 
         person = Person.objects.get(legal_name="Ada Example")
         assert person.display_name == "Ada"
