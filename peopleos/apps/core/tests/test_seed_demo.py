@@ -324,6 +324,47 @@ class TestResetSurvivesAReview:
         assert Document.objects.count() == 0
         assert AssetIssue.objects.outstanding().count() == 2
 
+    def test_reset_clears_compliance_records_that_refer_to_people(self):
+        """§5.1: BreachNote, Breach, Acknowledgement, SubjectAccessRequest and
+        ObligationInstance.owner all hold PROTECT FKs to Person."""
+        from peopleos.apps.compliance.factories import (
+            BreachFactory,
+            ObligationInstanceFactory,
+            PolicyVersionFactory,
+            SubjectAccessRequestFactory,
+        )
+        from peopleos.apps.compliance.models import (
+            Acknowledgement,
+            BreachNote,
+            SubjectAccessRequest,
+        )
+
+        call_command("seed_demo", "--password", PASSWORD)
+        person = Person.objects.get(legal_name="Amara Eze")
+
+        sar = SubjectAccessRequestFactory(person=person)
+        breach = BreachFactory()
+        BreachNote.objects.create(breach=breach, noted_at=breach.discovered_at, noted_by=person, note="Noted.")
+        breach.closed_by = person
+        breach.closed_at = breach.discovered_at
+        breach.action_taken = "Revoked the share."
+        breach.save(update_fields=["closed_by", "closed_at", "action_taken"])
+        pv = PolicyVersionFactory()
+        Acknowledgement.objects.create(
+            person=person, policy_version=pv, acknowledged_at=breach.discovered_at
+        )
+        ObligationInstanceFactory(
+            entity=Employment.objects.first().employer, owner=person
+        )
+
+        call_command("seed_demo", "--password", PASSWORD, "--reset")
+        call_command("seed_demo", "--password", PASSWORD, "--reset")
+
+        assert Person.objects.count() == 16
+        assert not BreachNote.objects.exists()
+        assert not Acknowledgement.objects.exists()
+        assert not SubjectAccessRequest.objects.filter(pk=sar.pk).exists()
+
     def test_and_the_configuration_a_reviewer_corrected_is_kept(self):
         """Document types and task templates are HR's, not the seeder's.
         Somebody who spent the session fixing them should not lose that."""

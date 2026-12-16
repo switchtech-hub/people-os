@@ -30,6 +30,13 @@ from peopleos.apps.accounts.models import AccessLog, AccessRevocation, EntityMem
 from peopleos.apps.assets import services as asset_services
 from peopleos.apps.assets.choices import AssetCategory, Condition
 from peopleos.apps.assets.models import Asset, AssetIssue
+from peopleos.apps.compliance.models import (
+    Acknowledgement,
+    Breach,
+    BreachNote,
+    ObligationInstance,
+    SubjectAccessRequest,
+)
 from peopleos.apps.core.models import Department, Entity
 from peopleos.apps.documents.models import Document, DocumentType, ExpiryAlert
 from peopleos.apps.leave.models import ApprovalDelegation, LeaveLedgerEntry, LeaveRequest
@@ -212,6 +219,14 @@ class Command(BaseCommand):
         LeaveRequest.objects.all().delete()
         LeaveLedgerEntry.objects.all().delete()
         ApprovalDelegation.objects.all().delete()
+
+        # Compliance. Notes before breaches (BreachNote → Breach), then
+        # acknowledgements, then subject access requests (both → Person).
+        BreachNote.objects.all().delete()
+        Breach.objects.all().delete()
+        Acknowledgement.objects.all().delete()
+        SubjectAccessRequest.objects.all().delete()
+        ObligationInstance.objects.update(owner=None)
 
         # Access withdrawn during a review. The account it names goes later.
         AccessRevocation.objects.all().delete()
