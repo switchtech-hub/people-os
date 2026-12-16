@@ -117,6 +117,15 @@ class TestDetailViewLeavesATrail:
 
 
 class TestWriting:
+    @staticmethod
+    def _get_token(client, url):
+        import re
+
+        html = client.get(url).content.decode()
+        match = re.search(r'name="_form_token" value="([^"]+)"', html)
+        assert match, "form token not found in the page"
+        return match.group(1)
+
     def test_hr_can_add_someone_to_the_register(self, client):
         client.force_login(UserFactory(role=roles.HR))
 
@@ -139,10 +148,12 @@ class TestWriting:
     def test_a_duplicate_name_warns_before_creating(self, client):
         PersonFactory(legal_name="Ada Example")
         client.force_login(UserFactory(role=roles.HR))
+        url = reverse("people.PersonCreateView")
+        token = self._get_token(client, url)
 
         response = client.post(
-            reverse("people.PersonCreateView"),
-            {"legal_name": "Ada Example", "preferred_name": "", "gender": "F", "is_active": "on"},
+            url,
+            {"legal_name": "Ada Example", "preferred_name": "", "gender": "F", "is_active": "on", "_form_token": token},
         )
 
         assert response.status_code == 200
@@ -152,20 +163,44 @@ class TestWriting:
     def test_confirming_after_the_warning_creates_the_second_person(self, client):
         PersonFactory(legal_name="Ada Example")
         client.force_login(UserFactory(role=roles.HR))
+        url = reverse("people.PersonCreateView")
+        token = self._get_token(client, url)
 
         response = client.post(
-            reverse("people.PersonCreateView"),
+            url,
             {
                 "legal_name": "Ada Example",
                 "preferred_name": "",
                 "gender": "F",
                 "is_active": "on",
-                "_confirmed": "1",
+                "_form_token": token,
+                "_confirmed_name": "Ada Example",
             },
         )
 
         assert response.status_code == 302
         assert Person.objects.filter(legal_name="Ada Example").count() == 2
+
+    def test_confirmed_name_must_match_to_skip_the_warning(self, client):
+        PersonFactory(legal_name="Ada Example")
+        client.force_login(UserFactory(role=roles.HR))
+        url = reverse("people.PersonCreateView")
+        token = self._get_token(client, url)
+
+        response = client.post(
+            url,
+            {
+                "legal_name": "Ada Example",
+                "preferred_name": "",
+                "gender": "F",
+                "is_active": "on",
+                "_form_token": token,
+                "_confirmed_name": "Someone Else",
+            },
+        )
+
+        assert response.status_code == 200
+        assert Person.objects.filter(legal_name="Ada Example").count() == 1
 
     def test_name_match_excludes_the_person_being_edited(self):
         from peopleos.apps.people.forms import PersonForm
@@ -188,14 +223,7 @@ class TestWriting:
     def test_double_submit_does_not_create_two_people(self, client):
         client.force_login(UserFactory(role=roles.HR))
         url = reverse("people.PersonCreateView")
-
-        get_response = client.get(url)
-        html = get_response.content.decode()
-        import re
-
-        match = re.search(r'name="_form_token" value="([^"]+)"', html)
-        assert match, "form token not found in the page"
-        token = match.group(1)
+        token = self._get_token(client, url)
 
         data = {"legal_name": "Ada Example", "gender": "F", "is_active": "on", "_form_token": token}
         first = client.post(url, data)
@@ -204,6 +232,17 @@ class TestWriting:
         assert first.status_code == 302
         assert second.status_code == 302
         assert Person.objects.filter(legal_name="Ada Example").count() == 1
+
+    def test_missing_form_token_redirects_without_creating(self, client):
+        client.force_login(UserFactory(role=roles.HR))
+
+        response = client.post(
+            reverse("people.PersonCreateView"),
+            {"legal_name": "Ada Example", "gender": "F", "is_active": "on"},
+        )
+
+        assert response.status_code == 302
+        assert Person.objects.count() == 0
 
     def test_hr_can_correct_a_record(self, client):
         person = PersonFactory(legal_name="Ada Exmaple")

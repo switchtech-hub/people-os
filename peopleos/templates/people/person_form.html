@@ -17,7 +17,7 @@
           </ul>
           {% trans "If this is a different person, submit again to confirm." %}
         </div>
-        <input type="hidden" name="_confirmed" value="1">
+        <input type="hidden" name="_confirmed_name" value="{{ form.legal_name.value }}">
       {% endif %}
       {% include "includes/form_fields.html" %}
       <button type="submit" class="btn btn-primary">{% trans "Save" %}</button>

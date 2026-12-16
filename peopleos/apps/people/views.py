@@ -139,7 +139,7 @@ class PersonCreateView(LoginRequiredMixin, PermissionRequiredMixin, CreateView):
 
     def _consume_token(self, token: str) -> bool:
         """Return True if the token is fresh. False means double-submit."""
-        used: set = self.request.session.setdefault("_used_form_tokens", [])
+        used: list = self.request.session.setdefault("_used_form_tokens", [])
         if token in used:
             return False
         used.append(token)
@@ -149,11 +149,13 @@ class PersonCreateView(LoginRequiredMixin, PermissionRequiredMixin, CreateView):
 
     def form_valid(self, form):  # type: ignore[no-untyped-def]
         token = self.request.POST.get("_form_token", "")
-        if token and not self._consume_token(token):
+        if not token or not self._consume_token(token):
             return redirect(self.success_url)
 
         matches = form.name_matches()
-        if matches and "_confirmed" not in self.request.POST:
+        name = form.cleaned_data.get("legal_name", "").strip()
+        confirmed_name = self.request.POST.get("_confirmed_name", "")
+        if matches and confirmed_name.lower() != name.lower():
             return self.render_to_response(
                 self.get_context_data(form=form, name_matches=matches)
             )
