@@ -333,7 +333,11 @@ class TestResetSurvivesAReview:
             PolicyVersionFactory,
             SubjectAccessRequestFactory,
         )
-        from peopleos.apps.compliance.models import Acknowledgement, BreachNote
+        from peopleos.apps.compliance.models import (
+            Acknowledgement,
+            BreachNote,
+            SubjectAccessRequest,
+        )
 
         call_command("seed_demo", "--password", PASSWORD)
         person = Person.objects.get(legal_name="Amara Eze")
@@ -358,7 +362,8 @@ class TestResetSurvivesAReview:
 
         assert Person.objects.count() == 16
         assert not BreachNote.objects.exists()
-        assert not Acknowledgement.objects.filter(pk=sar.pk).exists()
+        assert not Acknowledgement.objects.exists()
+        assert not SubjectAccessRequest.objects.filter(pk=sar.pk).exists()
 
     def test_and_the_configuration_a_reviewer_corrected_is_kept(self):
         """Document types and task templates are HR's, not the seeder's.
