@@ -57,10 +57,15 @@ class TestMyTasksView:
 
         assert len(client.get(reverse(self.URL)).context["items"]) == 0
 
-    def test_finance_is_refused(self, client):
-        client.force_login(UserFactory(role=roles.FINANCE))
+    def test_finance_sees_their_own_steps(self, client):
+        person = PersonFactory(user=UserFactory(role=roles.FINANCE))
+        _checklist_for(person)
+        client.force_login(person.user)
 
-        assert client.get(reverse(self.URL)).status_code == 403
+        response = client.get(reverse(self.URL))
+
+        assert response.status_code == 200
+        assert len(response.context["items"]) == 1
 
 
 class TestChecklistListView:
@@ -117,11 +122,18 @@ class TestChecklistDetailView:
 
         assert client.get(self._url(checklist)).status_code == 200
 
-    def test_finance_is_refused(self, client):
+    def test_finance_sees_their_own(self, client):
+        person = PersonFactory(user=UserFactory(role=roles.FINANCE))
+        checklist = _checklist_for(person)
+        client.force_login(person.user)
+
+        assert client.get(self._url(checklist)).status_code == 200
+
+    def test_finance_cannot_see_a_strangers(self, client):
         checklist = _checklist_for(PersonFactory())
         client.force_login(UserFactory(role=roles.FINANCE))
 
-        assert client.get(self._url(checklist)).status_code == 403
+        assert client.get(self._url(checklist)).status_code == 404
 
     def test_an_anonymous_visitor_is_sent_to_sign_in(self, client):
         checklist = _checklist_for(PersonFactory())
@@ -162,11 +174,11 @@ class TestCompleteItemView:
 
         assert client.post(self._url(item)).status_code == 302
 
-    def test_finance_is_refused(self, client):
+    def test_finance_cannot_do_a_strangers_step(self, client):
         item = _checklist_for(PersonFactory()).items.get()
         client.force_login(UserFactory(role=roles.FINANCE))
 
-        assert client.post(self._url(item)).status_code == 403
+        assert client.post(self._url(item)).status_code == 404
 
     def test_skipping_without_a_reason_says_so(self, client):
         person = PersonFactory(user=UserFactory(role=roles.EMPLOYEE))
@@ -234,11 +246,11 @@ class TestSkipItemView:
 
         assert client.post(self._url(item), {"reason": "x"}).status_code == 404
 
-    def test_finance_is_refused(self, client):
+    def test_finance_cannot_skip_a_strangers_step(self, client):
         item = _checklist_for(PersonFactory()).items.get()
         client.force_login(UserFactory(role=roles.FINANCE))
 
-        assert client.post(self._url(item), {"reason": "x"}).status_code == 403
+        assert client.post(self._url(item), {"reason": "x"}).status_code == 404
 
     def test_an_anonymous_visitor_is_sent_to_sign_in(self, client):
         item = _checklist_for(PersonFactory()).items.get()

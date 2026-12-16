@@ -70,10 +70,12 @@ class TestMyLeaveListView:
 
         assert client.get(reverse(self.URL)).status_code == 200
 
-    def test_finance_is_refused(self, client):
-        client.force_login(UserFactory(role=roles.FINANCE))
+    def test_finance_may_see_their_own(self, client):
+        person = PersonFactory(user=UserFactory(role=roles.FINANCE))
+        EmploymentFactory(person=person, start_date=JANUARY, end_date=None)
+        client.force_login(person.user)
 
-        assert client.get(reverse(self.URL)).status_code == 403
+        assert client.get(reverse(self.URL)).status_code == 200
 
     def test_somebody_with_a_login_and_no_staff_record_gets_not_found(self, client):
         """A joiner half set up. Told plainly rather than shown an error."""
@@ -91,10 +93,12 @@ class TestLeaveRequestCreateView:
 
         assert client.get(reverse(self.URL)).status_code == 200
 
-    def test_finance_may_not(self, client):
-        client.force_login(UserFactory(role=roles.FINANCE))
+    def test_finance_may_ask(self, client):
+        person = PersonFactory(user=UserFactory(role=roles.FINANCE))
+        EmploymentFactory(person=person, start_date=JANUARY, end_date=None)
+        client.force_login(person.user)
 
-        assert client.get(reverse(self.URL)).status_code == 403
+        assert client.get(reverse(self.URL)).status_code == 200
 
     def test_an_anonymous_visitor_is_sent_to_sign_in(self, client):
         assert client.get(reverse(self.URL)).status_code == 302
@@ -334,10 +338,12 @@ class TestMyBalanceView:
 
         assert client.get(reverse(self.URL)).status_code == 200
 
-    def test_finance_is_refused(self, client):
-        client.force_login(UserFactory(role=roles.FINANCE))
+    def test_finance_may_see_their_own(self, client):
+        person = PersonFactory(user=UserFactory(role=roles.FINANCE))
+        EmploymentFactory(person=person, start_date=JANUARY, end_date=None)
+        client.force_login(person.user)
 
-        assert client.get(reverse(self.URL)).status_code == 403
+        assert client.get(reverse(self.URL)).status_code == 200
 
     def test_an_anonymous_visitor_is_sent_to_sign_in(self, client):
         assert client.get(reverse(self.URL)).status_code == 302
@@ -383,16 +389,49 @@ class TestTeamCalendarView:
 
         assert client.get(reverse(self.URL)).status_code == 200
 
-    def test_finance_is_refused(self, client):
+    def test_finance_may_see_it(self, client):
         client.force_login(UserFactory(role=roles.FINANCE))
 
-        assert client.get(reverse(self.URL)).status_code == 403
+        assert client.get(reverse(self.URL)).status_code == 200
 
     def test_an_anonymous_visitor_is_sent_to_sign_in(self, client):
         response = client.get(reverse(self.URL))
 
         assert response.status_code == 302
         assert "/accounts/login/" in response["Location"]
+
+
+class TestFinanceAndEdSeeOnlyThemselves:
+    """These roles now hold leave permissions, but scope still narrows them to
+    their own record. Widening that scope would hand them everybody's leave
+    history with no other test failing."""
+
+    @pytest.mark.parametrize("role", [roles.FINANCE, roles.EXECUTIVE_DIRECTOR])
+    def test_leave_list_shows_only_their_own(self, client, role):
+        person = PersonFactory(user=UserFactory(role=role))
+        EmploymentFactory(person=person, start_date=JANUARY, end_date=None)
+        AssignmentFactory(person=person, reports_to=PersonFactory(user=UserFactory()))
+        leave_type = LeaveTypeFactory(name="Annual leave")
+        LeaveLedgerEntry.objects.create(
+            person=person,
+            leave_type=leave_type,
+            days=Decimal("20.0"),
+            kind=LedgerEntryKind.OPENING,
+            effective_date=JANUARY,
+        )
+        from peopleos.apps.leave import workflow
+
+        workflow.submit(person=person, leave_type=leave_type, start=MONDAY, end=FRIDAY)
+
+        other_person, _other_manager, other_type = _team()
+        workflow.submit(person=other_person, leave_type=other_type, start=MONDAY, end=FRIDAY)
+        client.force_login(person.user)
+        response = client.get(reverse("leave.MyLeaveListView"))
+
+        assert response.status_code == 200
+        assert LeaveRequest.objects.count() == 2
+        for req in response.context["object_list"]:
+            assert req.person_id == person.pk
 
 
 class TestHalfDaysThroughTheForm:
