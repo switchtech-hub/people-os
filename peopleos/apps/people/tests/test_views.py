@@ -117,13 +117,21 @@ class TestDetailViewLeavesATrail:
 
 
 class TestWriting:
+    @staticmethod
+    def _get_token(client, url):
+        import re
+
+        html = client.get(url).content.decode()
+        match = re.search(r'name="_form_token" value="([^"]+)"', html)
+        assert match, "form token not found in the page"
+        return match.group(1)
+
     def test_hr_can_add_someone_to_the_register(self, client):
         client.force_login(UserFactory(role=roles.HR))
+        url = reverse("people.PersonCreateView")
+        token = self._get_token(client, url)
 
-        client.post(
-            reverse("people.PersonCreateView"),
-            {"legal_name": "Ada Example", "preferred_name": "Ada", "gender": "F", "is_active": "on"},
-        )
+        client.post(url, {"legal_name": "Ada Example", "preferred_name": "Ada", "gender": "F", "is_active": "on", "_form_token": token})
 
         person = Person.objects.get(legal_name="Ada Example")
         assert person.display_name == "Ada"
@@ -134,6 +142,105 @@ class TestWriting:
         response = client.post(reverse("people.PersonCreateView"), {"legal_name": "", "gender": "F"})
 
         assert response.status_code == 200
+        assert Person.objects.count() == 0
+
+    def test_a_duplicate_name_warns_before_creating(self, client):
+        PersonFactory(legal_name="Ada Example")
+        client.force_login(UserFactory(role=roles.HR))
+        url = reverse("people.PersonCreateView")
+        token = self._get_token(client, url)
+
+        response = client.post(
+            url,
+            {"legal_name": "Ada Example", "preferred_name": "", "gender": "F", "is_active": "on", "_form_token": token},
+        )
+
+        assert response.status_code == 200
+        assert Person.objects.filter(legal_name="Ada Example").count() == 1
+        assert b"already on the register" in response.content
+
+    def test_confirming_after_the_warning_creates_the_second_person(self, client):
+        PersonFactory(legal_name="Ada Example")
+        client.force_login(UserFactory(role=roles.HR))
+        url = reverse("people.PersonCreateView")
+        token = self._get_token(client, url)
+
+        response = client.post(
+            url,
+            {
+                "legal_name": "Ada Example",
+                "preferred_name": "",
+                "gender": "F",
+                "is_active": "on",
+                "_form_token": token,
+                "_confirmed_name": "Ada Example",
+            },
+        )
+
+        assert response.status_code == 302
+        assert Person.objects.filter(legal_name="Ada Example").count() == 2
+
+    def test_confirmed_name_must_match_to_skip_the_warning(self, client):
+        PersonFactory(legal_name="Ada Example")
+        client.force_login(UserFactory(role=roles.HR))
+        url = reverse("people.PersonCreateView")
+        token = self._get_token(client, url)
+
+        response = client.post(
+            url,
+            {
+                "legal_name": "Ada Example",
+                "preferred_name": "",
+                "gender": "F",
+                "is_active": "on",
+                "_form_token": token,
+                "_confirmed_name": "Someone Else",
+            },
+        )
+
+        assert response.status_code == 200
+        assert Person.objects.filter(legal_name="Ada Example").count() == 1
+
+    def test_name_match_excludes_the_person_being_edited(self):
+        from peopleos.apps.people.forms import PersonForm
+
+        person = PersonFactory(legal_name="Ada Example")
+        form = PersonForm(
+            data={"legal_name": "Ada Example", "gender": "F", "is_active": True},
+            instance=person,
+        )
+        form.is_valid()
+        assert form.name_matches() == []
+
+    def test_name_match_returns_empty_for_blank_name(self):
+        from peopleos.apps.people.forms import PersonForm
+
+        form = PersonForm(data={"legal_name": "", "gender": "F", "is_active": True})
+        form.is_valid()
+        assert form.name_matches() == []
+
+    def test_double_submit_does_not_create_two_people(self, client):
+        client.force_login(UserFactory(role=roles.HR))
+        url = reverse("people.PersonCreateView")
+        token = self._get_token(client, url)
+
+        data = {"legal_name": "Ada Example", "gender": "F", "is_active": "on", "_form_token": token}
+        first = client.post(url, data)
+        second = client.post(url, data)
+
+        assert first.status_code == 302
+        assert second.status_code == 302
+        assert Person.objects.filter(legal_name="Ada Example").count() == 1
+
+    def test_missing_form_token_redirects_without_creating(self, client):
+        client.force_login(UserFactory(role=roles.HR))
+
+        response = client.post(
+            reverse("people.PersonCreateView"),
+            {"legal_name": "Ada Example", "gender": "F", "is_active": "on"},
+        )
+
+        assert response.status_code == 302
         assert Person.objects.count() == 0
 
     def test_hr_can_correct_a_record(self, client):
