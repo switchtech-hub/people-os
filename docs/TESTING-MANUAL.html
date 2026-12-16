@@ -1,0 +1,1252 @@
+<!DOCTYPE html>
+<html><head>
+<meta charset="utf-8">
+<title>People OS — Human Testing Manual</title>
+<style>
+@media print { @page { margin: 1in; size: A4; } }
+body { font-family: -apple-system, Helvetica, Arial, sans-serif; font-size: 11pt; line-height: 1.5; max-width: 800px; margin: 0 auto; padding: 20px; color: #222; }
+h1 { font-size: 22pt; border-bottom: 2px solid #333; padding-bottom: 8px; }
+h2 { font-size: 16pt; border-bottom: 1px solid #ccc; padding-bottom: 4px; margin-top: 2em; }
+h3 { font-size: 13pt; margin-top: 1.5em; }
+table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: 10pt; }
+th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; }
+th { background: #f5f5f5; font-weight: 600; }
+tr:nth-child(even) { background: #fafafa; }
+code { background: #f0f0f0; padding: 2px 5px; border-radius: 3px; font-size: 10pt; }
+pre { background: #f5f5f5; padding: 12px; border-radius: 4px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+blockquote { border-left: 3px solid #ddd; margin-left: 0; padding-left: 16px; color: #555; }
+hr { border: none; border-top: 1px solid #ddd; margin: 2em 0; }
+</style>
+</head><body>
+<h1 id="people-os-human-testing-manual">People OS — Human Testing Manual</h1>
+<p>This manual walks a tester through every feature of People OS with step-by-step instructions, expected results, and demo data. It covers the system as built on <code>main</code> as of December 2026.</p>
+<hr />
+<h2 id="table-of-contents">Table of Contents</h2>
+<ol>
+<li><a href="#1-setup">Setup</a></li>
+<li><a href="#2-accounts--authentication">Accounts &amp; Authentication</a></li>
+<li><a href="#3-people-register">People Register</a></li>
+<li><a href="#4-employment--salary">Employment &amp; Salary</a></li>
+<li><a href="#5-self-service-profile-changes">Self-Service (Profile Changes)</a></li>
+<li><a href="#6-org-chart--data-quality">Org Chart &amp; Data Quality</a></li>
+<li><a href="#7-leave-management">Leave Management</a></li>
+<li><a href="#8-documents">Documents</a></li>
+<li><a href="#9-lifecycle-onboarding-offboarding-probation">Lifecycle (Onboarding, Offboarding, Probation)</a></li>
+<li><a href="#10-compliance-policies-breaches-sars-retention">Compliance (Policies, Breaches, SARs, Retention)</a></li>
+<li><a href="#11-assets">Assets</a></li>
+<li><a href="#12-payroll">Payroll</a></li>
+<li><a href="#13-access-log--audit">Access Log &amp; Audit</a></li>
+<li><a href="#14-role-based-access-matrix">Role-Based Access Matrix</a></li>
+</ol>
+<hr />
+<h2 id="1-setup">1. Setup</h2>
+<h3 id="11-prerequisites">1.1 Prerequisites</h3>
+<ul>
+<li>Python 3.12+</li>
+<li>PostgreSQL 16 (via Docker)</li>
+<li>The project virtualenv (<code>.venv</code>)</li>
+</ul>
+<h3 id="12-start-the-database">1.2 Start the database</h3>
+<pre><code class="language-bash">docker compose up -d
+</code></pre>
+<p>This starts PostgreSQL 16 on port 5433.</p>
+<h3 id="13-seed-the-demo-data">1.3 Seed the demo data</h3>
+<pre><code class="language-bash">ALLOW_DEMO_SEED=1 .venv/bin/python manage.py seed_demo --password testing123
+</code></pre>
+<p>This creates 16 people, 8 user accounts, 2 assets, document types, checklist templates, and a pending profile change request.</p>
+<blockquote>
+<p><strong>Important</strong>: Leave types are NOT seeded automatically. You must create them in the Django admin before testing leave features (see Section 7.1).</p>
+</blockquote>
+<h3 id="14-start-the-dev-server">1.4 Start the dev server</h3>
+<pre><code class="language-bash">.venv/bin/python manage.py runserver 8000
+</code></pre>
+<p>Open http://localhost:8000 in your browser.</p>
+<h3 id="15-demo-accounts">1.5 Demo Accounts</h3>
+<p>All accounts share the password you set with <code>--password</code> (e.g. <code>testing123</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Email</th>
+<th>Role</th>
+<th>Person</th>
+<th>What they see</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>employee@demo.test</code></td>
+<td>Employee</td>
+<td>Amara Eze</td>
+<td>Own record, leave, tasks, payslips</td>
+</tr>
+<tr>
+<td><code>reports.to.lead@demo.test</code></td>
+<td>Employee</td>
+<td>Ngozi Achebe</td>
+<td>Same as above, reports to Tunde</td>
+</tr>
+<tr>
+<td><code>lead@demo.test</code></td>
+<td>Team Lead</td>
+<td>Tunde Falana</td>
+<td>Own record + 6 direct reports</td>
+</tr>
+<tr>
+<td><code>hr@demo.test</code></td>
+<td>HR</td>
+<td>Halima Bello</td>
+<td>Full access to all HR functions</td>
+</tr>
+<tr>
+<td><code>finance@demo.test</code></td>
+<td>Finance</td>
+<td>Chidi Nwachukwu</td>
+<td>Own record + payroll views</td>
+</tr>
+<tr>
+<td><code>director@demo.test</code></td>
+<td>Executive Director</td>
+<td>Adaeze Okonkwo</td>
+<td>Read-only oversight of everything</td>
+</tr>
+<tr>
+<td><code>norole@demo.test</code></td>
+<td>No role</td>
+<td>No person record</td>
+<td>Cannot access any page (403)</td>
+</tr>
+<tr>
+<td><code>admin@demo.test</code></td>
+<td>Superuser</td>
+<td>—</td>
+<td>Django admin at /admin/</td>
+</tr>
+</tbody>
+</table>
+<h3 id="16-demo-people-no-login">1.6 Demo People (no login)</h3>
+<p>These people exist in the register but do not have user accounts:</p>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Entity</th>
+<th>Department</th>
+<th>Reports to</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Femi Balogun</td>
+<td>CISD</td>
+<td>Technology</td>
+<td>Tunde Falana</td>
+<td>Dev team</td>
+</tr>
+<tr>
+<td>Zainab Sule</td>
+<td>CISD</td>
+<td>Technology</td>
+<td>Tunde Falana</td>
+<td>Dev team</td>
+</tr>
+<tr>
+<td>Emeka Obi</td>
+<td>CISD</td>
+<td>Technology</td>
+<td>Tunde Falana</td>
+<td>Dev team</td>
+</tr>
+<tr>
+<td>Ruth Danjuma</td>
+<td>CISD</td>
+<td>Technology</td>
+<td>Tunde Falana</td>
+<td>Dev team</td>
+</tr>
+<tr>
+<td>Segun Ayodele</td>
+<td>CISD</td>
+<td>Technology</td>
+<td>Tunde Falana</td>
+<td>Dev team</td>
+</tr>
+<tr>
+<td>Bisi Adewale</td>
+<td>GX Media House</td>
+<td>Communications</td>
+<td>Adaeze Okonkwo</td>
+<td>GX team lead</td>
+</tr>
+<tr>
+<td>Kelechi Umeh</td>
+<td>GX Media House</td>
+<td>Communications</td>
+<td>Bisi Adewale</td>
+<td>GX staff</td>
+</tr>
+<tr>
+<td>Fatima Yusuf</td>
+<td>Switch</td>
+<td>Research &amp; Data</td>
+<td>Adaeze Okonkwo</td>
+<td>Cross-entity report</td>
+</tr>
+<tr>
+<td>Ifeoma Nwosu</td>
+<td>CISD (60%) + Switch (40%)</td>
+<td>Operations</td>
+<td>—</td>
+<td>Shared assignment</td>
+</tr>
+<tr>
+<td>Yakubu Musa</td>
+<td>Switch</td>
+<td>Programs</td>
+<td>—</td>
+<td>Employed but NOT assigned</td>
+</tr>
+</tbody>
+</table>
+<h3 id="17-entities">1.7 Entities</h3>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Name</th>
+<th>Type</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GRP</td>
+<td>Greenswitch Group</td>
+<td>Grouping (not an employer)</td>
+</tr>
+<tr>
+<td>CISD</td>
+<td>CISD</td>
+<td>Legal employer</td>
+</tr>
+<tr>
+<td>GX</td>
+<td>GX Media House</td>
+<td>Legal employer</td>
+</tr>
+<tr>
+<td>SW</td>
+<td>Switch</td>
+<td>Legal employer</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="2-accounts-authentication">2. Accounts &amp; Authentication</h2>
+<h3 id="test-21-sign-in-happy-path">Test 2.1 — Sign in (happy path)</h3>
+<ol>
+<li>Go to http://localhost:8000/accounts/login/</li>
+<li>Enter <code>hr@demo.test</code> / <code>testing123</code></li>
+<li><strong>Expected</strong>: Redirected to the dashboard. Sidebar shows full HR navigation.</li>
+</ol>
+<h3 id="test-22-sign-in-as-employee">Test 2.2 — Sign in as employee</h3>
+<ol>
+<li>Sign out, then sign in as <code>employee@demo.test</code></li>
+<li><strong>Expected</strong>: Dashboard loads. Sidebar shows only: My record, My leave, My balance, Who is away, My tasks, My payslips, My policies.</li>
+</ol>
+<h3 id="test-23-wrong-password">Test 2.3 — Wrong password</h3>
+<ol>
+<li>Enter <code>hr@demo.test</code> with the wrong password</li>
+<li><strong>Expected</strong>: "Please enter a correct email address and password" error. Page stays on login.</li>
+</ol>
+<h3 id="test-24-account-lockout">Test 2.4 — Account lockout</h3>
+<ol>
+<li>Enter <code>hr@demo.test</code> with the wrong password 5 times</li>
+<li><strong>Expected</strong>: After the 5th failure, redirected to <code>/accounts/locked-out/</code> with a message about trying again later (30-minute cooldown).</li>
+<li>Wait or restart the server, then sign in with the correct password.</li>
+<li><strong>Expected</strong>: Lockout clears on success.</li>
+</ol>
+<h3 id="test-25-no-role-user">Test 2.5 — No-role user</h3>
+<ol>
+<li>Sign in as <code>norole@demo.test</code></li>
+<li>Try to visit http://localhost:8000/people/</li>
+<li><strong>Expected</strong>: 403 Forbidden. This user has no role and no person record.</li>
+</ol>
+<h3 id="test-26-change-password">Test 2.6 — Change password</h3>
+<ol>
+<li>Sign in as any user. Go to http://localhost:8000/accounts/password/change/</li>
+<li>Enter the old password and a new one (twice).</li>
+<li><strong>Expected</strong>: "Password changed successfully" confirmation. Can sign in with the new password.</li>
+</ol>
+<h3 id="test-27-password-reset">Test 2.7 — Password reset</h3>
+<ol>
+<li>Go to http://localhost:8000/accounts/password/reset/</li>
+<li>Enter <code>hr@demo.test</code></li>
+<li><strong>Expected</strong>: "Password reset sent" page. (In development, the email is printed to the console.)</li>
+<li>Copy the reset link from the console, open it, set a new password.</li>
+<li><strong>Expected</strong>: "Password reset complete" page with a link to sign in.</li>
+</ol>
+<hr />
+<h2 id="3-people-register">3. People Register</h2>
+<blockquote>
+<p>Sign in as <code>hr@demo.test</code> for all tests in this section unless noted.</p>
+</blockquote>
+<h3 id="test-31-list-people">Test 3.1 — List people</h3>
+<ol>
+<li>Go to http://localhost:8000/people/</li>
+<li><strong>Expected</strong>: All 16 people listed alphabetically. Each row shows name, entity, department, and status.</li>
+</ol>
+<h3 id="test-32-view-a-persons-record">Test 3.2 — View a person's record</h3>
+<ol>
+<li>Click on "Amara Eze" in the list.</li>
+<li><strong>Expected</strong>: Detail page with cards for: who they are, access, contact details, statutory identity, assignments, employment history, bank account, next of kin. Amara is on probation (badge visible).</li>
+</ol>
+<h3 id="test-33-add-a-new-person">Test 3.3 — Add a new person</h3>
+<ol>
+<li>Go to http://localhost:8000/people/add/</li>
+<li>Fill in: Legal name = "Test Person", Gender = "Female", tick "Active".</li>
+<li>Submit.</li>
+<li><strong>Expected</strong>: Redirected to the people list. "Test Person" appears.</li>
+</ol>
+<h3 id="test-34-duplicate-name-warning">Test 3.4 — Duplicate name warning</h3>
+<ol>
+<li>Go to http://localhost:8000/people/add/</li>
+<li>Enter Legal name = "Amara Eze" (already exists), Gender = "Female", Active = on.</li>
+<li>Submit.</li>
+<li><strong>Expected</strong>: Warning banner: "Somebody with this name is already on the register." The person is NOT created yet.</li>
+<li>Submit again (the form re-renders with the warning and a hidden <code>_confirmed_name</code> field).</li>
+<li><strong>Expected</strong>: Now the second "Amara Eze" is created. Redirected to the list.</li>
+</ol>
+<h3 id="test-35-double-submit-protection">Test 3.5 — Double-submit protection</h3>
+<ol>
+<li>Go to http://localhost:8000/people/add/</li>
+<li>Fill in a unique name. Submit the form.</li>
+<li>Use the browser back button and submit again with the same form token.</li>
+<li><strong>Expected</strong>: Redirected to the list without creating a duplicate. Only one person with that name exists.</li>
+</ol>
+<h3 id="test-36-edit-a-person">Test 3.6 — Edit a person</h3>
+<ol>
+<li>Go to Amara Eze's detail page and click "Edit".</li>
+<li>Change the preferred name to "Amy".</li>
+<li>Submit.</li>
+<li><strong>Expected</strong>: Back on the detail page, display name shows "Amy".</li>
+</ol>
+<h3 id="test-37-edit-contact-details">Test 3.7 — Edit contact details</h3>
+<ol>
+<li>On a person's detail page, click "Edit" on the Contact card.</li>
+<li>Enter a phone number and email.</li>
+<li>Submit.</li>
+<li><strong>Expected</strong>: Contact card shows the new details.</li>
+</ol>
+<h3 id="test-38-edit-bank-account">Test 3.8 — Edit bank account</h3>
+<ol>
+<li>On a person's detail page, click "Edit" on the Bank Account card.</li>
+<li>Enter bank name, account number, sort code.</li>
+<li>Submit.</li>
+<li><strong>Expected</strong>: Bank card shows the new details.</li>
+</ol>
+<h3 id="test-39-edit-statutory-identity">Test 3.9 — Edit statutory identity</h3>
+<ol>
+<li>On a person's detail page, click "Edit" on the Statutory Identity card.</li>
+<li>Enter an ID number and tax number.</li>
+<li>Submit.</li>
+<li><strong>Expected</strong>: Statutory card shows the updated values.</li>
+</ol>
+<h3 id="test-310-add-next-of-kin">Test 3.10 — Add next of kin</h3>
+<ol>
+<li>On a person's detail page, find the Next of Kin section.</li>
+<li>Click "Add next of kin".</li>
+<li>Fill in name, relationship, phone.</li>
+<li>Submit.</li>
+<li><strong>Expected</strong>: Next of kin appears on the detail page.</li>
+</ol>
+<h3 id="test-311-my-record-employee-view">Test 3.11 — My record (employee view)</h3>
+<ol>
+<li>Sign in as <code>employee@demo.test</code>.</li>
+<li>Go to http://localhost:8000/people/me/</li>
+<li><strong>Expected</strong>: Shows Amara Eze's own record. Cannot edit other people.</li>
+</ol>
+<h3 id="test-312-employee-sees-only-themselves-in-the-people-list">Test 3.12 — Employee sees only themselves in the people list</h3>
+<ol>
+<li>While signed in as <code>employee@demo.test</code>, go to http://localhost:8000/people/</li>
+<li><strong>Expected</strong>: "1 person on the register" — only their own record appears. They cannot see anyone else.</li>
+</ol>
+<h3 id="test-313-team-lead-sees-direct-reports">Test 3.13 — Team lead sees direct reports</h3>
+<ol>
+<li>Sign in as <code>lead@demo.test</code>.</li>
+<li>Go to http://localhost:8000/people/</li>
+<li><strong>Expected</strong>: Sees themselves (Tunde Falana) and their 6 direct reports. Does NOT see people in GX or Switch, or the director.</li>
+</ol>
+<hr />
+<h2 id="4-employment-salary">4. Employment &amp; Salary</h2>
+<blockquote>
+<p>Sign in as <code>hr@demo.test</code>.</p>
+</blockquote>
+<h3 id="test-41-start-employment">Test 4.1 — Start employment</h3>
+<ol>
+<li>If you created "Test Person" in 3.3, go to their detail page.</li>
+<li>Click "Start employment".</li>
+<li>Fill in: Entity = CISD, Start date = today, Contract type = Permanent, Job title = "Analyst".</li>
+<li>Submit.</li>
+<li><strong>Expected</strong>: Employment card shows the new employment. Person now has an active employment.</li>
+</ol>
+<h3 id="test-42-change-salary">Test 4.2 — Change salary</h3>
+<ol>
+<li>On a person with an active employment, click "Change salary" (or the salary link).</li>
+<li>Enter gross annual salary: 6000000.</li>
+<li>Submit.</li>
+<li><strong>Expected</strong>: Employment card shows the new salary figure.</li>
+</ol>
+<h3 id="test-43-end-employment">Test 4.3 — End employment</h3>
+<ol>
+<li>On a person with an active employment, click "End employment".</li>
+<li>Enter an end date and reason.</li>
+<li>Submit.</li>
+<li><strong>Expected</strong>: Employment shows as ended with the date. The person can no longer be assigned.</li>
+</ol>
+<h3 id="test-44-set-entitydepartment-assignments">Test 4.4 — Set entity/department assignments</h3>
+<ol>
+<li>On a person's detail page, click "Edit" on the Assignments card.</li>
+<li>Assign to entity = CISD, department = Technology.</li>
+<li>Submit.</li>
+<li><strong>Expected</strong>: Assignment card shows CISD / Technology. Person appears under Technology on the org chart.</li>
+</ol>
+<hr />
+<h2 id="5-self-service-profile-changes">5. Self-Service (Profile Changes)</h2>
+<h3 id="test-51-employee-requests-a-change">Test 5.1 — Employee requests a change</h3>
+<ol>
+<li>Sign in as <code>employee@demo.test</code>.</li>
+<li>Go to http://localhost:8000/people/me/</li>
+<li>Click "Request a change" (or navigate to <code>/people/me/change/&lt;section&gt;/</code> for phone, address, etc.).</li>
+<li>Enter a new phone number.</li>
+<li>Submit.</li>
+<li><strong>Expected</strong>: "Change request submitted" message. The record is NOT updated yet.</li>
+</ol>
+<h3 id="test-52-hr-reviews-change-requests">Test 5.2 — HR reviews change requests</h3>
+<ol>
+<li>Sign in as <code>hr@demo.test</code>.</li>
+<li>Go to http://localhost:8000/people/change-requests/</li>
+<li><strong>Expected</strong>: The queue shows Amara Eze's pending change(s) (phone + address from seed data, plus any new ones).</li>
+<li>Click on a request. Click "Approve".</li>
+<li><strong>Expected</strong>: The person's record is updated with the new value.</li>
+</ol>
+<h3 id="test-53-hr-rejects-a-change-request">Test 5.3 — HR rejects a change request</h3>
+<ol>
+<li>On a pending change request, click "Reject".</li>
+<li><strong>Expected</strong>: The request is marked rejected. The person's record is unchanged.</li>
+</ol>
+<hr />
+<h2 id="6-org-chart-data-quality">6. Org Chart &amp; Data Quality</h2>
+<h3 id="test-61-org-chart">Test 6.1 — Org chart</h3>
+<ol>
+<li>Sign in as <code>hr@demo.test</code>.</li>
+<li>Go to http://localhost:8000/people/org-chart/</li>
+<li><strong>Expected</strong>: Visual org chart showing the reporting hierarchy:</li>
+<li>Adaeze Okonkwo (Director) at the top</li>
+<li>Halima Bello, Chidi Nwachukwu, Tunde Falana, Bisi Adewale, Fatima Yusuf reporting to her</li>
+<li>Tunde's 6 dev reports underneath him</li>
+<li>Kelechi Umeh under Bisi Adewale</li>
+<li>Yakubu Musa should NOT appear (employed but not assigned)</li>
+</ol>
+<h3 id="test-62-data-quality-report">Test 6.2 — Data quality report</h3>
+<ol>
+<li>Go to http://localhost:8000/people/data-quality/</li>
+<li><strong>Expected</strong>: Shows reporting structure issues — orphans (people with no manager), people not assigned, etc. Yakubu Musa should appear as "not assigned."</li>
+</ol>
+<hr />
+<h2 id="7-leave-management">7. Leave Management</h2>
+<h3 id="71-create-leave-types-prerequisite">7.1 — Create leave types (prerequisite)</h3>
+<p>Leave types are not seeded. Create them in the Django admin first:</p>
+<ol>
+<li>Sign in as <code>admin@demo.test</code> at http://localhost:8000/admin/</li>
+<li>Go to Leave &gt; Leave types &gt; Add.</li>
+<li>Create these:</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Paid</th>
+<th>Accrues</th>
+<th>Entitlement</th>
+<th>Half-days</th>
+<th>Certificate</th>
+<th>Probation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Annual Leave</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>20 days</td>
+<td>Yes</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Sick Leave</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>10 days</td>
+<td>No</td>
+<td>After 2 days</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Compassionate Leave</td>
+<td>Yes</td>
+<td>No</td>
+<td>5 days</td>
+<td>No</td>
+<td>No</td>
+<td>Yes</td>
+</tr>
+</tbody>
+</table>
+<p>For Annual Leave: set Accrual method = "Monthly", Proration rounding = "Round up", tick "counts as statutory annual leave". Leave "Applies to" empty (applies to everyone).</p>
+<p>For Sick Leave: set <code>requires_certificate</code> = True, <code>certificate_required_after_days</code> = 2.</p>
+<h3 id="test-72-request-leave-employee">Test 7.2 — Request leave (employee)</h3>
+<ol>
+<li>Sign in as <code>employee@demo.test</code>.</li>
+<li>Go to http://localhost:8000/leave/ask/</li>
+<li>Select "Compassionate Leave" (allowed before probation ends), start date = tomorrow, end date = day after tomorrow.</li>
+<li>Submit.</li>
+<li><strong>Expected</strong>: Request created with status "Submitted". Appears in "My leave" list.</li>
+</ol>
+<blockquote>
+<p>Note: Amara Eze is on probation. If you try "Annual Leave" (not allowed before probation ends), the form should not list it.</p>
+</blockquote>
+<h3 id="test-73-request-leave-with-half-day">Test 7.3 — Request leave with half-day</h3>
+<ol>
+<li>Sign in as <code>reports.to.lead@demo.test</code> (Ngozi, not on probation).</li>
+<li>Go to http://localhost:8000/leave/ask/</li>
+<li>Select "Annual Leave", start date = next Monday, end date = next Friday, tick "Half day start" = morning.</li>
+<li>Submit.</li>
+<li><strong>Expected</strong>: Request created. The first day counts as half, so total is 4.5 days.</li>
+</ol>
+<h3 id="test-74-end-date-before-start-date">Test 7.4 — End date before start date</h3>
+<ol>
+<li>Try to submit a leave request with end date before start date.</li>
+<li><strong>Expected</strong>: Form error: "The last day cannot be before the first."</li>
+</ol>
+<h3 id="test-75-view-my-leave-balance">Test 7.5 — View my leave balance</h3>
+<ol>
+<li>Sign in as <code>reports.to.lead@demo.test</code>.</li>
+<li>Go to http://localhost:8000/leave/balance/</li>
+<li><strong>Expected</strong>: Shows balance breakdown per leave type — entitlement, used, remaining.</li>
+</ol>
+<h3 id="test-76-approve-leave-team-lead">Test 7.6 — Approve leave (team lead)</h3>
+<ol>
+<li>Sign in as <code>lead@demo.test</code>.</li>
+<li>Go to http://localhost:8000/leave/to-decide/</li>
+<li><strong>Expected</strong>: Ngozi's leave request appears (she reports to Tunde).</li>
+<li>Click "Approve".</li>
+<li><strong>Expected</strong>: Status changes to "Approved". Days are deducted from the balance.</li>
+</ol>
+<h3 id="test-77-refuse-leave-team-lead">Test 7.7 — Refuse leave (team lead)</h3>
+<ol>
+<li>Create another leave request as Ngozi, then sign in as <code>lead@demo.test</code>.</li>
+<li>Go to the pending request, click "Refuse".</li>
+<li>Enter a reason (required).</li>
+<li>Submit.</li>
+<li><strong>Expected</strong>: Status changes to "Refused". A reason is recorded. Days are NOT deducted.</li>
+</ol>
+<h3 id="test-78-cancel-leave">Test 7.8 — Cancel leave</h3>
+<ol>
+<li>Sign in as the employee who made the request.</li>
+<li>Go to "My leave", find an approved request.</li>
+<li>Click "Cancel".</li>
+<li><strong>Expected</strong>: Status changes to "Cancelled". If the leave hadn't started, days are returned to the balance.</li>
+</ol>
+<h3 id="test-79-team-balances-team-lead">Test 7.9 — Team balances (team lead)</h3>
+<ol>
+<li>Sign in as <code>lead@demo.test</code>.</li>
+<li>Go to http://localhost:8000/leave/team/</li>
+<li><strong>Expected</strong>: Shows balances for all 6 direct reports.</li>
+</ol>
+<h3 id="test-710-who-is-away-calendar">Test 7.10 — Who is away (calendar)</h3>
+<ol>
+<li>Go to http://localhost:8000/leave/calendar/</li>
+<li><strong>Expected</strong>: Calendar view showing approved leave. If you approved Ngozi's leave in 7.6, it appears here.</li>
+</ol>
+<h3 id="test-711-hr-sees-all-leave">Test 7.11 — HR sees all leave</h3>
+<ol>
+<li>Sign in as <code>hr@demo.test</code>.</li>
+<li>Go to http://localhost:8000/leave/to-decide/</li>
+<li><strong>Expected</strong>: HR sees pending requests from ALL entities, not just their own.</li>
+</ol>
+<h3 id="test-712-delegation-hr-only">Test 7.12 — Delegation (HR only)</h3>
+<ol>
+<li>Sign in as <code>hr@demo.test</code>.</li>
+<li>Go to http://localhost:8000/leave/delegations/</li>
+<li><strong>Expected</strong>: Empty list (no delegations yet).</li>
+<li>Click "New delegation" or go to http://localhost:8000/leave/delegations/new/</li>
+<li>Set Approver = Tunde Falana, Delegate = Halima Bello, Start = next Monday, End = next Friday, Reason = "On leave".</li>
+<li>Submit.</li>
+<li><strong>Expected</strong>: Delegation appears in the list.</li>
+</ol>
+<h3 id="test-713-delegation-validation">Test 7.13 — Delegation validation</h3>
+<ol>
+<li>Try to create a delegation where the approver and delegate are the same person.</li>
+<li>
+<p><strong>Expected</strong>: Error: "The delegate must be a different person."</p>
+</li>
+<li>
+<p>Try to create a delegation where the end date is before the start date.</p>
+</li>
+<li><strong>Expected</strong>: Error: "The end date cannot be before the start."</li>
+</ol>
+<hr />
+<h2 id="8-documents">8. Documents</h2>
+<blockquote>
+<p>Sign in as <code>hr@demo.test</code>.</p>
+</blockquote>
+<h3 id="test-81-view-a-persons-document-vault">Test 8.1 — View a person's document vault</h3>
+<ol>
+<li>Go to a person's detail page (e.g. Amara Eze).</li>
+<li>Click the "Documents" link, or go to http://localhost:8000/documents/<person-uuid>/</li>
+<li><strong>Expected</strong>: Document vault page. May be empty if no documents uploaded yet. Document types available: "Signed contract" (mandatory), "Confirmation letter", "Certificate of service".</li>
+</ol>
+<h3 id="test-82-upload-a-document">Test 8.2 — Upload a document</h3>
+<ol>
+<li>Click "Upload" in the document vault.</li>
+<li>Select type = "Signed contract", choose a file (PDF, image, etc.).</li>
+<li>Submit.</li>
+<li><strong>Expected</strong>: Document appears in the vault with file name, size, upload date.</li>
+</ol>
+<h3 id="test-83-download-a-document">Test 8.3 — Download a document</h3>
+<ol>
+<li>Click on an uploaded document.</li>
+<li><strong>Expected</strong>: File downloads correctly. The access is logged.</li>
+</ol>
+<h3 id="test-84-supersede-a-document">Test 8.4 — Supersede a document</h3>
+<ol>
+<li>Click "Replace" on an existing document.</li>
+<li>Upload a new version.</li>
+<li><strong>Expected</strong>: New document replaces the old one. The old version is kept as history.</li>
+</ol>
+<h3 id="test-85-upcoming-expiries">Test 8.5 — Upcoming expiries</h3>
+<ol>
+<li>Go to http://localhost:8000/documents/upcoming/</li>
+<li><strong>Expected</strong>: Shows documents nearing their expiry date (if any have been given expiry dates).</li>
+</ol>
+<h3 id="test-86-employee-can-see-own-documents">Test 8.6 — Employee can see own documents</h3>
+<ol>
+<li>Sign in as <code>employee@demo.test</code>.</li>
+<li>Go to http://localhost:8000/documents/<own-person-uuid>/</li>
+<li><strong>Expected</strong>: Can see their own documents.</li>
+</ol>
+<h3 id="test-87-employee-cannot-see-another-persons-documents">Test 8.7 — Employee cannot see another person's documents</h3>
+<ol>
+<li>While signed in as <code>employee@demo.test</code>, try to access another person's document vault.</li>
+<li><strong>Expected</strong>: 404 (not 403 — no information leak about the other person).</li>
+</ol>
+<h3 id="test-88-finance-can-see-own-not-others">Test 8.8 — Finance can see own, not others'</h3>
+<ol>
+<li>Sign in as <code>finance@demo.test</code>.</li>
+<li>Can access own document vault (200).</li>
+<li>Try another person's vault.</li>
+<li><strong>Expected</strong>: 404.</li>
+</ol>
+<h3 id="test-89-ed-cannot-access-the-document-vault">Test 8.9 — ED cannot access the document vault</h3>
+<ol>
+<li>Sign in as <code>director@demo.test</code>.</li>
+<li>Try to access any document vault URL.</li>
+<li><strong>Expected</strong>: 403. The ED intentionally does not have document vault access (group-wide scope would expose everything).</li>
+</ol>
+<hr />
+<h2 id="9-lifecycle-onboarding-offboarding-probation">9. Lifecycle (Onboarding, Offboarding, Probation)</h2>
+<blockquote>
+<p>Sign in as <code>hr@demo.test</code>.</p>
+</blockquote>
+<h3 id="test-91-view-checklist-templates">Test 9.1 — View checklist templates</h3>
+<ol>
+<li>Go to http://localhost:8000/tasks/checklists/</li>
+<li><strong>Expected</strong>: Two templates: "Joining (draft)" with 4 steps, "Leaving (draft)" with 4 steps.</li>
+</ol>
+<h3 id="test-92-start-onboarding">Test 9.2 — Start onboarding</h3>
+<ol>
+<li>Go to http://localhost:8000/tasks/onboarding/</li>
+<li><strong>Expected</strong>: Queue of people who may need onboarding.</li>
+<li>Click "Start" next to a person.</li>
+<li><strong>Expected</strong>: A checklist is created from the "Joining" template, with steps assigned to the right people.</li>
+</ol>
+<h3 id="test-93-view-my-tasks">Test 9.3 — View my tasks</h3>
+<ol>
+<li>Sign in as whoever was assigned checklist steps.</li>
+<li>Go to http://localhost:8000/tasks/</li>
+<li><strong>Expected</strong>: "My tasks" shows the checklist items assigned to you.</li>
+</ol>
+<h3 id="test-94-complete-a-task">Test 9.4 — Complete a task</h3>
+<ol>
+<li>Click "Done" on a checklist item.</li>
+<li><strong>Expected</strong>: Item marked as completed with a timestamp. Progress updates on the checklist.</li>
+</ol>
+<h3 id="test-95-skip-a-task">Test 9.5 — Skip a task</h3>
+<ol>
+<li>Click "Skip" on a checklist item.</li>
+<li><strong>Expected</strong>: Item marked as skipped with a note.</li>
+</ol>
+<h3 id="test-96-offboarding">Test 9.6 — Offboarding</h3>
+<ol>
+<li>Go to http://localhost:8000/tasks/offboarding/</li>
+<li>Start offboarding for a person who has had their employment ended.</li>
+<li><strong>Expected</strong>: "Leaving" checklist created. Steps include revoking access, exit interview, etc.</li>
+</ol>
+<h3 id="test-97-revoke-access-checklist-action">Test 9.7 — Revoke access (checklist action)</h3>
+<ol>
+<li>On an offboarding checklist, click "Revoke access" on the relevant step.</li>
+<li><strong>Expected</strong>: The person's user account is deactivated.</li>
+</ol>
+<h3 id="test-98-exit-interview">Test 9.8 — Exit interview</h3>
+<ol>
+<li>On an offboarding checklist, click "Record exit interview" on the relevant step.</li>
+<li>Fill in the form.</li>
+<li><strong>Expected</strong>: Interview recorded and step completed.</li>
+</ol>
+<h3 id="test-99-probation-tracker">Test 9.9 — Probation tracker</h3>
+<ol>
+<li>Go to http://localhost:8000/tasks/probation/</li>
+<li><strong>Expected</strong>: Amara Eze appears (seeded as on probation, ending in ~21 days from seed date).</li>
+</ol>
+<h3 id="test-910-start-probation">Test 9.10 — Start probation</h3>
+<ol>
+<li>Click on a person or go to http://localhost:8000/tasks/probation/start/<person-uuid>/</li>
+<li>Set the probation end date.</li>
+<li><strong>Expected</strong>: Probation record created.</li>
+</ol>
+<h3 id="test-911-add-probation-standard">Test 9.11 — Add probation standard</h3>
+<ol>
+<li>On a probation detail page, click "Add standard".</li>
+<li>Enter a performance standard (e.g. "Complete onboarding training").</li>
+<li>Submit.</li>
+<li><strong>Expected</strong>: Standard appears on the probation record.</li>
+</ol>
+<h3 id="test-912-record-probation-decision">Test 9.12 — Record probation decision</h3>
+<ol>
+<li>On a probation detail page, click "Decide".</li>
+<li>Choose "Confirm" or "Extend" with a reason.</li>
+<li><strong>Expected</strong>: Decision recorded. If confirmed, the probation badge is removed from the person's record.</li>
+</ol>
+<h3 id="test-913-finance-sees-own-tasks-not-others">Test 9.13 — Finance sees own tasks, not others'</h3>
+<ol>
+<li>Sign in as <code>finance@demo.test</code>.</li>
+<li>Go to http://localhost:8000/tasks/</li>
+<li><strong>Expected</strong>: Can see own checklist steps (200). Cannot see other people's checklists (404).</li>
+</ol>
+<hr />
+<h2 id="10-compliance-policies-breaches-sars-retention">10. Compliance (Policies, Breaches, SARs, Retention)</h2>
+<blockquote>
+<p>Sign in as <code>hr@demo.test</code> unless noted.</p>
+</blockquote>
+<h3 id="test-101-create-a-policy">Test 10.1 — Create a policy</h3>
+<ol>
+<li>Go to http://localhost:8000/policies/</li>
+<li>Click "Add policy".</li>
+<li>Enter title = "Data Protection Policy", upload a document.</li>
+<li>Submit.</li>
+<li><strong>Expected</strong>: Policy created in draft.</li>
+</ol>
+<h3 id="test-102-publish-a-policy-version">Test 10.2 — Publish a policy version</h3>
+<ol>
+<li>On the policy detail page, click "Publish".</li>
+<li><strong>Expected</strong>: Version is published. Employees can now see it in "My policies".</li>
+</ol>
+<h3 id="test-103-employee-acknowledges-a-policy">Test 10.3 — Employee acknowledges a policy</h3>
+<ol>
+<li>Sign in as <code>employee@demo.test</code>.</li>
+<li>Go to http://localhost:8000/policies/mine/</li>
+<li><strong>Expected</strong>: Published policies appear here.</li>
+<li>Click on a policy, then "Acknowledge".</li>
+<li><strong>Expected</strong>: Acknowledgement recorded with timestamp.</li>
+</ol>
+<h3 id="test-104-acknowledgement-report">Test 10.4 — Acknowledgement report</h3>
+<ol>
+<li>Sign in as <code>hr@demo.test</code>.</li>
+<li>Go to http://localhost:8000/policies/acknowledgements/</li>
+<li><strong>Expected</strong>: Report showing who has/hasn't acknowledged each policy.</li>
+</ol>
+<h3 id="test-105-record-a-breach">Test 10.5 — Record a breach</h3>
+<ol>
+<li>Go to http://localhost:8000/policies/breaches/</li>
+<li>Click "Record a breach".</li>
+<li>Fill in details: description, date, severity.</li>
+<li>Submit.</li>
+<li><strong>Expected</strong>: Breach appears in the register with status open.</li>
+</ol>
+<h3 id="test-106-breach-lifecycle">Test 10.6 — Breach lifecycle</h3>
+<ol>
+<li>On a breach, click "Add note" to add investigation notes.</li>
+<li>Click "Mark notified" or "Not notifying" for regulator notification.</li>
+<li>Click "Close" to close the breach.</li>
+<li><strong>Expected</strong>: Each action updates the breach status and is timestamped.</li>
+</ol>
+<h3 id="test-107-ed-can-see-breaches">Test 10.7 — ED can see breaches</h3>
+<ol>
+<li>Sign in as <code>director@demo.test</code>.</li>
+<li>Go to http://localhost:8000/policies/breaches/</li>
+<li><strong>Expected</strong>: Can view the breach register (read-only oversight).</li>
+</ol>
+<h3 id="test-108-subject-access-request-sar">Test 10.8 — Subject access request (SAR)</h3>
+<ol>
+<li>Sign in as <code>hr@demo.test</code>.</li>
+<li>Go to http://localhost:8000/policies/requests/</li>
+<li>Click "Record a request".</li>
+<li>Fill in the requester details and submit.</li>
+<li><strong>Expected</strong>: SAR created.</li>
+<li>Click "Download export" to generate the data export.</li>
+<li>Mark as "Answered".</li>
+<li><strong>Expected</strong>: SAR marked with answered date.</li>
+</ol>
+<h3 id="test-109-retention-schedule">Test 10.9 — Retention schedule</h3>
+<ol>
+<li>Go to http://localhost:8000/policies/retention/</li>
+<li><strong>Expected</strong>: Table of data categories with retention periods.</li>
+<li>Click on a category to edit its retention rule.</li>
+</ol>
+<h3 id="test-1010-statutory-obligations-register">Test 10.10 — Statutory obligations register</h3>
+<ol>
+<li>Go to http://localhost:8000/policies/register/</li>
+<li><strong>Expected</strong>: Table of statutory obligations (tax filings, pension, etc.).</li>
+<li>Click "Record a filing" to log a filing.</li>
+<li>Attach a receipt.</li>
+<li><strong>Expected</strong>: Filing recorded with date and downloadable receipt.</li>
+</ol>
+<hr />
+<h2 id="11-assets">11. Assets</h2>
+<blockquote>
+<p>Sign in as <code>hr@demo.test</code>.</p>
+</blockquote>
+<h3 id="test-111-view-asset-register">Test 11.1 — View asset register</h3>
+<ol>
+<li>Go to http://localhost:8000/assets/</li>
+<li><strong>Expected</strong>: Two seeded assets:</li>
+<li>MacBook Air (GS-LAP-0001) — CISD, issued to Amara Eze</li>
+<li>Android handset (GS-PHN-0001) — Switch, issued to Fatima Yusuf</li>
+</ol>
+<h3 id="test-112-register-a-new-asset">Test 11.2 — Register a new asset</h3>
+<ol>
+<li>Click "Register asset".</li>
+<li>Fill in: Name = "Dell Monitor", Tag = "GS-MON-0001", Entity = CISD.</li>
+<li>Submit.</li>
+<li><strong>Expected</strong>: Asset appears in the register, unissued.</li>
+</ol>
+<h3 id="test-113-issue-an-asset">Test 11.3 — Issue an asset</h3>
+<ol>
+<li>On the Dell Monitor detail page, click "Issue".</li>
+<li>Select person = Tunde Falana.</li>
+<li>Submit.</li>
+<li><strong>Expected</strong>: Asset status changes to "Issued", showing Tunde's name and issue date.</li>
+</ol>
+<h3 id="test-114-view-a-persons-assets">Test 11.4 — View a person's assets</h3>
+<ol>
+<li>Go to http://localhost:8000/assets/person/<person-uuid>/</li>
+<li><strong>Expected</strong>: Shows all assets issued to that person.</li>
+</ol>
+<h3 id="test-115-return-an-asset">Test 11.5 — Return an asset</h3>
+<ol>
+<li>On an issued asset, click "Return".</li>
+<li><strong>Expected</strong>: Asset status returns to available. Return date recorded.</li>
+</ol>
+<h3 id="test-116-write-off-an-asset">Test 11.6 — Write off an asset</h3>
+<ol>
+<li>On an asset, click "Write off".</li>
+<li>Enter a reason.</li>
+<li><strong>Expected</strong>: Asset marked as written off. Cannot be re-issued.</li>
+</ol>
+<hr />
+<h2 id="12-payroll">12. Payroll</h2>
+<h3 id="test-121-create-a-payroll-run-hr">Test 12.1 — Create a payroll run (HR)</h3>
+<ol>
+<li>Sign in as <code>hr@demo.test</code>.</li>
+<li>Go to http://localhost:8000/pay/</li>
+<li>Click "New payroll run".</li>
+<li>Select Entity = CISD, Period = December 2026.</li>
+<li>Submit.</li>
+<li><strong>Expected</strong>: Payroll run created in DRAFT status.</li>
+</ol>
+<h3 id="test-122-calculate-payslips">Test 12.2 — Calculate payslips</h3>
+<ol>
+<li>On the payroll run detail page, click "Calculate".</li>
+<li><strong>Expected</strong>: Status changes to CALCULATED. Payslips are generated for every person with an active employment at CISD. Each payslip shows gross, components, deductions, and net.</li>
+</ol>
+<h3 id="test-123-review-payslips">Test 12.3 — Review payslips</h3>
+<ol>
+<li>Click through individual payslips on the run detail page to verify amounts.</li>
+<li>Click "Mark as reviewed".</li>
+<li><strong>Expected</strong>: Status changes to REVIEWED.</li>
+</ol>
+<h3 id="test-124-approve-finance">Test 12.4 — Approve (Finance)</h3>
+<ol>
+<li>Sign in as <code>finance@demo.test</code>.</li>
+<li>Go to http://localhost:8000/pay/</li>
+<li>Find the REVIEWED payroll run, click into it.</li>
+<li>Click "Approve".</li>
+<li><strong>Expected</strong>: Status changes to APPROVED.</li>
+</ol>
+<h3 id="test-125-mark-as-disbursed">Test 12.5 — Mark as disbursed</h3>
+<ol>
+<li>Click "Mark as disbursed".</li>
+<li><strong>Expected</strong>: Status changes to DISBURSED (terminal). No further changes possible.</li>
+</ol>
+<h3 id="test-126-send-back-to-draft-recalculate">Test 12.6 — Send back to draft (recalculate)</h3>
+<ol>
+<li>Create another payroll run, calculate it.</li>
+<li>Click "Recalculate" (sends back to DRAFT).</li>
+<li><strong>Expected</strong>: Status returns to DRAFT. Payslips are cleared. Can re-calculate.</li>
+</ol>
+<h3 id="test-127-export-payment-schedule">Test 12.7 — Export payment schedule</h3>
+<ol>
+<li>On a calculated/reviewed/approved run, click "Export payment schedule".</li>
+<li><strong>Expected</strong>: CSV file downloads with employee names, bank details, and net amounts.</li>
+</ol>
+<h3 id="test-128-export-statutory-deductions">Test 12.8 — Export statutory deductions</h3>
+<ol>
+<li>Click "Export statutory deductions".</li>
+<li><strong>Expected</strong>: CSV file downloads with tax and pension deduction details.</li>
+</ol>
+<h3 id="test-129-employee-views-own-payslips">Test 12.9 — Employee views own payslips</h3>
+<ol>
+<li>Sign in as <code>employee@demo.test</code>.</li>
+<li>Go to http://localhost:8000/pay/payslips/</li>
+<li><strong>Expected</strong>: Shows only Amara Eze's payslips from disbursed runs.</li>
+<li>Click into a payslip to see the breakdown.</li>
+</ol>
+<h3 id="test-1210-ed-views-payroll-read-only">Test 12.10 — ED views payroll (read-only)</h3>
+<ol>
+<li>Sign in as <code>director@demo.test</code>.</li>
+<li>Go to http://localhost:8000/pay/</li>
+<li><strong>Expected</strong>: Can view payroll runs and payslips but cannot create, calculate, or approve.</li>
+</ol>
+<h3 id="test-1211-payroll-run-state-machine">Test 12.11 — Payroll run state machine</h3>
+<p>Verify these transitions work and others are blocked:</p>
+<table>
+<thead>
+<tr>
+<th>From</th>
+<th>Allowed</th>
+<th>Blocked</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DRAFT</td>
+<td>Calculate (-&gt; CALCULATED)</td>
+<td>Review, Approve, Disburse</td>
+</tr>
+<tr>
+<td>CALCULATED</td>
+<td>Review (-&gt; REVIEWED), Recalculate (-&gt; DRAFT)</td>
+<td>Approve, Disburse</td>
+</tr>
+<tr>
+<td>REVIEWED</td>
+<td>Approve (-&gt; APPROVED), Back to Calculated</td>
+<td>Disburse, Draft</td>
+</tr>
+<tr>
+<td>APPROVED</td>
+<td>Disburse (-&gt; DISBURSED)</td>
+<td>Anything else</td>
+</tr>
+<tr>
+<td>DISBURSED</td>
+<td>Nothing (terminal)</td>
+<td>Everything</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="13-access-log-audit">13. Access Log &amp; Audit</h2>
+<h3 id="test-131-view-access-log-hr">Test 13.1 — View access log (HR)</h3>
+<ol>
+<li>Sign in as <code>hr@demo.test</code>.</li>
+<li>Go to http://localhost:8000/accounts/access-log/</li>
+<li><strong>Expected</strong>: Table of recent access events: who accessed what, when, from what IP.</li>
+</ol>
+<h3 id="test-132-ed-can-view-access-log">Test 13.2 — ED can view access log</h3>
+<ol>
+<li>Sign in as <code>director@demo.test</code>.</li>
+<li>Go to http://localhost:8000/accounts/access-log/</li>
+<li><strong>Expected</strong>: Can view the log (read-only oversight).</li>
+</ol>
+<h3 id="test-133-employee-cannot-view-access-log">Test 13.3 — Employee cannot view access log</h3>
+<ol>
+<li>Sign in as <code>employee@demo.test</code>.</li>
+<li>Go to http://localhost:8000/accounts/access-log/</li>
+<li><strong>Expected</strong>: 403 Forbidden.</li>
+</ol>
+<h3 id="test-134-document-downloads-are-logged">Test 13.4 — Document downloads are logged</h3>
+<ol>
+<li>Sign in as <code>hr@demo.test</code>, download a document.</li>
+<li>Check the access log.</li>
+<li><strong>Expected</strong>: An entry for the document download.</li>
+</ol>
+<hr />
+<h2 id="14-role-based-access-matrix">14. Role-Based Access Matrix</h2>
+<p>This matrix summarises who can reach each major area. Use it for ad-hoc permission checks.</p>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Employee</th>
+<th>Team Lead</th>
+<th>HR</th>
+<th>Finance</th>
+<th>ED</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Dashboard</strong></td>
+<td>Own</td>
+<td>Own</td>
+<td>Full</td>
+<td>Own</td>
+<td>Full</td>
+</tr>
+<tr>
+<td><strong>People list</strong></td>
+<td>Own</td>
+<td>Reports</td>
+<td>Full</td>
+<td>Own</td>
+<td>Full (read)</td>
+</tr>
+<tr>
+<td><strong>My record</strong></td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><strong>Org chart</strong></td>
+<td>403</td>
+<td>403</td>
+<td>Yes</td>
+<td>403</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><strong>Data quality</strong></td>
+<td>403</td>
+<td>403</td>
+<td>Yes</td>
+<td>403</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><strong>Leave: my requests</strong></td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><strong>Leave: ask</strong></td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><strong>Leave: balance</strong></td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><strong>Leave: who is away</strong></td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><strong>Leave: to decide</strong></td>
+<td>403</td>
+<td>Reports</td>
+<td>Full</td>
+<td>403</td>
+<td>403</td>
+</tr>
+<tr>
+<td><strong>Leave: team balances</strong></td>
+<td>403</td>
+<td>Reports</td>
+<td>Full</td>
+<td>403</td>
+<td>403</td>
+</tr>
+<tr>
+<td><strong>Leave: delegations</strong></td>
+<td>403</td>
+<td>403</td>
+<td>Full</td>
+<td>403</td>
+<td>403</td>
+</tr>
+<tr>
+<td><strong>Documents vault</strong></td>
+<td>Own</td>
+<td>Own</td>
+<td>Full</td>
+<td>Own</td>
+<td>403</td>
+</tr>
+<tr>
+<td><strong>Upcoming expiries</strong></td>
+<td>403</td>
+<td>403</td>
+<td>Yes</td>
+<td>403</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><strong>Policies</strong></td>
+<td>View+ack</td>
+<td>View+ack</td>
+<td>Full</td>
+<td>View+ack</td>
+<td>View+ack</td>
+</tr>
+<tr>
+<td><strong>Breaches</strong></td>
+<td>403</td>
+<td>403</td>
+<td>Full</td>
+<td>403</td>
+<td>View</td>
+</tr>
+<tr>
+<td><strong>SARs</strong></td>
+<td>403</td>
+<td>403</td>
+<td>Full</td>
+<td>403</td>
+<td>403</td>
+</tr>
+<tr>
+<td><strong>Retention</strong></td>
+<td>403</td>
+<td>403</td>
+<td>Full</td>
+<td>403</td>
+<td>View</td>
+</tr>
+<tr>
+<td><strong>Statutory register</strong></td>
+<td>403</td>
+<td>403</td>
+<td>Full</td>
+<td>View</td>
+<td>View</td>
+</tr>
+<tr>
+<td><strong>Assets</strong></td>
+<td>403</td>
+<td>View</td>
+<td>Full</td>
+<td>403</td>
+<td>403</td>
+</tr>
+<tr>
+<td><strong>Lifecycle: my tasks</strong></td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><strong>Checklists (admin)</strong></td>
+<td>403</td>
+<td>403</td>
+<td>Full</td>
+<td>403</td>
+<td>403</td>
+</tr>
+<tr>
+<td><strong>Onboarding/Offboarding</strong></td>
+<td>403</td>
+<td>403</td>
+<td>Full</td>
+<td>403</td>
+<td>403</td>
+</tr>
+<tr>
+<td><strong>Probation</strong></td>
+<td>403</td>
+<td>View</td>
+<td>Full</td>
+<td>403</td>
+<td>403</td>
+</tr>
+<tr>
+<td><strong>Payroll runs</strong></td>
+<td>403</td>
+<td>403</td>
+<td>Full</td>
+<td>View+Approve</td>
+<td>View</td>
+</tr>
+<tr>
+<td><strong>My payslips</strong></td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><strong>Change requests</strong></td>
+<td>Submit</td>
+<td>403</td>
+<td>Decide</td>
+<td>Submit</td>
+<td>403</td>
+</tr>
+<tr>
+<td><strong>Access log</strong></td>
+<td>403</td>
+<td>403</td>
+<td>Yes</td>
+<td>403</td>
+<td>Yes</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>Key</strong>: "Own" = can see only their own record. "Reports" = sees direct reports. "Full" = all records. "View" = read-only. "403" = access denied.</p>
+</blockquote>
+<hr />
+<h2 id="quick-smoke-test-checklist">Quick Smoke Test Checklist</h2>
+<p>For a fast pass through the system, run these in order:</p>
+<ol>
+<li>[ ] Seed the database and start the server</li>
+<li>[ ] Sign in as HR, verify the people list shows 16 people</li>
+<li>[ ] Add a new person with a duplicate name, verify the warning</li>
+<li>[ ] Start employment, set a salary, assign to an entity</li>
+<li>[ ] Create leave types in Django admin</li>
+<li>[ ] Sign in as employee, request leave</li>
+<li>[ ] Sign in as team lead, approve the leave</li>
+<li>[ ] Sign in as HR, upload a document, verify it downloads</li>
+<li>[ ] Start onboarding for a person, complete a checklist step</li>
+<li>[ ] Create a policy, publish it, sign in as employee and acknowledge it</li>
+<li>[ ] Record a breach, add a note, close it</li>
+<li>[ ] Register an asset, issue it, return it</li>
+<li>[ ] Create a payroll run, calculate, review, approve (finance), disburse</li>
+<li>[ ] Sign in as employee, verify own payslip is visible</li>
+<li>[ ] Sign in as ED, verify read-only access to payroll, breaches, retention</li>
+<li>[ ] Sign in as norole user, verify 403 on all pages</li>
+<li>[ ] Trigger account lockout with 5 wrong passwords, verify lockout page</li>
+</ol>
+</body></html>
