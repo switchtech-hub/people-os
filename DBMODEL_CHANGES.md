@@ -31,6 +31,13 @@ Format:
 - **AuditExport** — immutable log of who exported payroll data and when.
 - Backwards compatible: yes (new tables only).
 
+---
+
+## 2026-10-20 — `FiledThing` test model (Festus Oyebami)
+
+- `libsupport/0003_filedthing.py` — concrete test model for `FileFieldsModel` mixin.
+- Test-only table, not installed outside the test settings. No production impact.
+
 ## 2026-09-10 — `ProfileChangeRequest` (Festus Oyebami)
 
 - `people/0005_profilechangerequest.py` — one new table.
