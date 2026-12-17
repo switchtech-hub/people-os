@@ -70,6 +70,11 @@ class User(AbstractBaseUser, PermissionsMixin):
     full_name = models.CharField(max_length=255, verbose_name=_("full name"))
     is_active = models.BooleanField(default=True, verbose_name=_("active"))
     is_staff = models.BooleanField(default=False, verbose_name=_("admin site access"))
+    must_change_password = models.BooleanField(
+        default=False,
+        verbose_name=_("must change password"),
+        help_text=_("When set, the user is redirected to the password-change page on every request until they set a new password."),
+    )
     date_joined = models.DateTimeField(default=timezone.now, verbose_name=_("date joined"))
 
     objects = UserManager()

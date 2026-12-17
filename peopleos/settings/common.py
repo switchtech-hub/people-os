@@ -69,6 +69,7 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     # Must come after AuthenticationMiddleware: audit fields depend on it.
     "peopleos.lib.middleware.CurrentUserMiddleware",
+    "peopleos.lib.middleware.ForcePasswordChangeMiddleware",
     "peopleos.lib.middleware.SessionTimeoutMiddleware",
     # Axes must be last so it sees the outcome of authentication.
     "axes.middleware.AxesMiddleware",

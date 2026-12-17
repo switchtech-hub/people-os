@@ -57,6 +57,33 @@ class CurrentUserMiddleware:
             clear_current_user()
 
 
+class ForcePasswordChangeMiddleware:
+    """Redirect users who must change their password before using the application."""
+
+    ALLOWED_URLS = frozenset((
+        "accounts.PasswordChangeView",
+        "accounts.PasswordChangeDoneView",
+        "accounts.LogoutView",
+    ))
+
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        user = getattr(request, "user", None)
+        if (
+            user is not None
+            and user.is_authenticated
+            and getattr(user, "must_change_password", False)
+        ):
+            from django.urls import resolve
+
+            match = resolve(request.path)
+            if match.url_name not in self.ALLOWED_URLS and not request.path.startswith("/admin/"):
+                return redirect("accounts.PasswordChangeView")
+        return self.get_response(request)
+
+
 class SessionTimeoutMiddleware:
     """Cap the total length of a session, however active the user is.
 
