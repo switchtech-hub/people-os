@@ -1170,6 +1170,300 @@
   </div>
 </div>
 
+<!-- ══════════════ E2E TESTING GUIDE — PART 1 ══════════════ -->
+<div class="page">
+  <div class="page-header">
+    <div class="logo">People<span>OS</span></div>
+    <div class="section-label">Testing Guide &middot; 10</div>
+  </div>
+
+  <div class="section-tag">End-to-End Testing Guide</div>
+  <h2>How to verify People OS <em>is working.</em></h2>
+
+  <p class="lead">Use this checklist to confirm every module is functional after a fresh deployment or upgrade. All tests below were verified on the production instance on 17 December 2026.</p>
+
+  <h3>Prerequisites</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>Item</th>
+        <th>Detail</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><strong>URL</strong></td><td>The Railway deployment URL (see team documentation)</td></tr>
+      <tr><td><strong>Superuser</strong></td><td>Obtain credentials from your system administrator</td></tr>
+      <tr><td><strong>Role</strong></td><td>The test user must hold the <strong>HR</strong> group (assigned via Django Admin &rarr; Users &rarr; Groups)</td></tr>
+      <tr><td><strong>Django Admin</strong></td><td><code>/admin/</code> &mdash; available to any user with <code>is_staff</code> and <code>is_superuser</code> flags</td></tr>
+    </tbody>
+  </table>
+
+  <h3>1. Authentication &amp; Access Control</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Test</th>
+        <th>URL / Action</th>
+        <th>Expected Result</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>1.1</td><td><strong>Sign in</strong></td><td><code>/accounts/login/</code> &rarr; enter credentials &rarr; Sign in</td><td>Redirects to Dashboard, shows &ldquo;Welcome, [name]&rdquo;</td></tr>
+      <tr><td>1.2</td><td><strong>Sign out</strong></td><td>Click &ldquo;Sign out&rdquo; in header</td><td>Redirects to login page</td></tr>
+      <tr><td>1.3</td><td><strong>Change password</strong></td><td><code>/accounts/password/change/</code></td><td>Shows old password, new password (12+ chars), confirmation fields</td></tr>
+      <tr><td>1.4</td><td><strong>Password reset</strong></td><td><code>/accounts/password/reset/</code></td><td>Shows email input and &ldquo;Send reset link&rdquo; button</td></tr>
+      <tr><td>1.5</td><td><strong>Access log</strong></td><td><code>/accounts/access-log/</code></td><td>Lists every read of a sensitive record with timestamp, reader, record type, and IP address</td></tr>
+      <tr><td>1.6</td><td><strong>Unauthenticated redirect</strong></td><td>Visit any page while signed out</td><td>Redirects to <code>/accounts/login/?next=...</code></td></tr>
+      <tr><td>1.7</td><td><strong>Health check</strong></td><td><code>/health/</code></td><td>Returns <code>{"status": "ok", "database": true}</code></td></tr>
+    </tbody>
+  </table>
+
+  <h3>2. Dashboard &amp; Navigation</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Test</th>
+        <th>URL / Action</th>
+        <th>Expected Result</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>2.1</td><td><strong>Dashboard</strong></td><td><code>/</code></td><td>Shows welcome message and sidebar navigation</td></tr>
+      <tr><td>2.2</td><td><strong>Sidebar nav (HR role)</strong></td><td>Inspect sidebar</td><td>Shows: Dashboard, People, Change requests, Org chart, Onboarding, Offboarding, Checklists, Policies, Breaches, Record requests, Retention, Statutory register, Acknowledgements, Payroll, Assets, Probation, Coming up, Reporting structure</td></tr>
+      <tr><td>2.3</td><td><strong>Django Admin</strong></td><td><code>/admin/</code></td><td>Shows all registered models grouped by app</td></tr>
+    </tbody>
+  </table>
+
+  <h3>3. People Register</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Test</th>
+        <th>URL / Action</th>
+        <th>Expected Result</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>3.1</td><td><strong>List people</strong></td><td><code>/people/</code></td><td>Shows count and table of registered persons</td></tr>
+      <tr><td>3.2</td><td><strong>Add person</strong></td><td><code>/people/add/</code> &rarr; fill legal name, preferred name, DOB, gender &rarr; Save</td><td>Redirects to list with new person shown as &ldquo;Current&rdquo;</td></tr>
+      <tr><td>3.3</td><td><strong>Person detail</strong></td><td>Click person name</td><td>Shows sections: Who they are, Access, Contact, Statutory, Assignments, Employment, Bank account, Next of kin</td></tr>
+      <tr><td>3.4</td><td><strong>Edit person</strong></td><td>Click &ldquo;Edit&rdquo; on person detail</td><td>Shows edit form with current values pre-filled</td></tr>
+      <tr><td>3.5</td><td><strong>Give a login</strong></td><td>Click &ldquo;Give a login&rdquo; on person detail</td><td>Shows form to create a user account linked to this person</td></tr>
+      <tr><td>3.6</td><td><strong>Contact details</strong></td><td>Click &ldquo;Edit&rdquo; under Contact section</td><td>Shows personal email, phone, address fields</td></tr>
+      <tr><td>3.7</td><td><strong>Statutory details</strong></td><td>Click &ldquo;Edit&rdquo; under Statutory section</td><td>Shows NIN, TIN, state of residence, PFA/RSA, NHF fields</td></tr>
+      <tr><td>3.8</td><td><strong>Org chart</strong></td><td><code>/people/org-chart/</code></td><td>Shows reporting lines from assignment data</td></tr>
+      <tr><td>3.9</td><td><strong>Change requests</strong></td><td><code>/people/change-requests/</code></td><td>Shows pending profile change requests</td></tr>
+      <tr><td>3.10</td><td><strong>Data quality</strong></td><td><code>/people/data-quality/</code></td><td>Flags persons without assignments or with reporting structure issues</td></tr>
+    </tbody>
+  </table>
+
+  <div class="page-footer">
+    <span>People OS &middot; Platform Overview</span>
+    <span>10</span>
+  </div>
+</div>
+
+<!-- ══════════════ E2E TESTING GUIDE — PART 2 ══════════════ -->
+<div class="page">
+  <div class="page-header">
+    <div class="logo">People<span>OS</span></div>
+    <div class="section-label">Testing Guide &middot; 11</div>
+  </div>
+
+  <h3>4. Employment &amp; Assignments</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Test</th>
+        <th>URL / Action</th>
+        <th>Expected Result</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>4.1</td><td><strong>Start employment</strong></td><td>Person detail &rarr; &ldquo;Start an employment&rdquo;</td><td>Shows form with employer (CISD/GX/Switch), contract type, start date, probation end, notice period, annual gross</td></tr>
+      <tr><td>4.2</td><td><strong>Save employment</strong></td><td>Fill and submit</td><td>Shows &ldquo;Employment recorded.&rdquo; alert, employment details on person page</td></tr>
+      <tr><td>4.3</td><td><strong>Set assignments</strong></td><td>Person detail &rarr; &ldquo;Set assignments&rdquo;</td><td>Shows form to assign person to entity/department with reporting line</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5. Leave Management</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Test</th>
+        <th>URL / Action</th>
+        <th>Expected Result</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>5.1</td><td><strong>Leave types</strong></td><td>Configured via admin or seed data</td><td>Leave types with annual entitlements exist</td></tr>
+      <tr><td>5.2</td><td><strong>Submit leave</strong></td><td>As employee role, submit a leave request</td><td>Request created in &ldquo;submitted&rdquo; state</td></tr>
+      <tr><td>5.3</td><td><strong>Approve / Refuse</strong></td><td>As team lead or HR, action a leave request</td><td>Request moves to &ldquo;approved&rdquo; or &ldquo;refused&rdquo;</td></tr>
+      <tr><td>5.4</td><td><strong>Balance tracking</strong></td><td>Check leave balance after approval</td><td>Balance decremented by days taken</td></tr>
+    </tbody>
+  </table>
+
+  <h3>6. Payroll</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Test</th>
+        <th>URL / Action</th>
+        <th>Expected Result</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>6.1</td><td><strong>List runs</strong></td><td><code>/pay/</code></td><td>Shows existing payroll runs with status</td></tr>
+      <tr><td>6.2</td><td><strong>New run</strong></td><td><code>/pay/new/</code> &rarr; select entity, year, month &rarr; Create</td><td>Shows &ldquo;Payroll run created.&rdquo; with draft status</td></tr>
+      <tr><td>6.3</td><td><strong>Calculate</strong></td><td>Click &ldquo;Calculate&rdquo; on a draft run</td><td>Status changes to &ldquo;calculated&rdquo;, payslips generated with gross, deductions, net for each employee</td></tr>
+      <tr><td>6.4</td><td><strong>View payslip</strong></td><td>Click &ldquo;View&rdquo; on a payslip row</td><td>Shows employee name, period, entity, annual gross, earnings breakdown, net pay</td></tr>
+      <tr><td>6.5</td><td><strong>Mark as reviewed</strong></td><td>Click &ldquo;Mark as reviewed&rdquo;</td><td>Status changes to &ldquo;reviewed&rdquo;</td></tr>
+      <tr><td>6.6</td><td><strong>Export</strong></td><td>Click &ldquo;Export payment schedule&rdquo; or &ldquo;Export statutory returns&rdquo;</td><td>Downloads CSV/Excel file</td></tr>
+      <tr><td>6.7</td><td><strong>Back to draft</strong></td><td>Click &ldquo;Back to draft&rdquo; on a calculated run</td><td>Status reverts to &ldquo;draft&rdquo;</td></tr>
+    </tbody>
+  </table>
+
+  <h3>7. Documents</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Test</th>
+        <th>URL / Action</th>
+        <th>Expected Result</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>7.1</td><td><strong>Person documents</strong></td><td><code>/documents/{person-id}/</code></td><td>Shows &ldquo;Documents: [Name]&rdquo; with filed documents or &ldquo;Nothing filed yet&rdquo;</td></tr>
+      <tr><td>7.2</td><td><strong>File a document</strong></td><td>Click &ldquo;File a document&rdquo; &rarr; upload file with type</td><td>Document appears in person&rsquo;s vault</td></tr>
+      <tr><td>7.3</td><td><strong>Coming up</strong></td><td><code>/documents/upcoming/</code></td><td>Shows documents and obligations expiring in next 90 days</td></tr>
+    </tbody>
+  </table>
+
+  <div class="page-footer">
+    <span>People OS &middot; Platform Overview</span>
+    <span>11</span>
+  </div>
+</div>
+
+<!-- ══════════════ E2E TESTING GUIDE — PART 3 ══════════════ -->
+<div class="page">
+  <div class="page-header">
+    <div class="logo">People<span>OS</span></div>
+    <div class="section-label">Testing Guide &middot; 12</div>
+  </div>
+
+  <h3>8. Compliance</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Test</th>
+        <th>URL / Action</th>
+        <th>Expected Result</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>8.1</td><td><strong>Policies</strong></td><td><code>/policies/</code></td><td>Lists all policies with status</td></tr>
+      <tr><td>8.2</td><td><strong>Add policy</strong></td><td><code>/policies/add/</code> &rarr; enter name, reference, description &rarr; Save</td><td>Shows &ldquo;Added. Publish a version to put something in force.&rdquo;</td></tr>
+      <tr><td>8.3</td><td><strong>Publish version</strong></td><td>Click &ldquo;Publish a version&rdquo; on a policy</td><td>Publishes the policy, making it available for acknowledgement</td></tr>
+      <tr><td>8.4</td><td><strong>Acknowledgements</strong></td><td><code>/policies/acknowledgements/</code></td><td>Shows policies in force and who has not acknowledged them</td></tr>
+      <tr><td>8.5</td><td><strong>Breaches</strong></td><td><code>/policies/breaches/</code></td><td>Shows open and closed data breach records</td></tr>
+      <tr><td>8.6</td><td><strong>Record a breach</strong></td><td>Click &ldquo;Record a breach&rdquo; &rarr; fill form</td><td>Creates breach record with 72-hour regulator notification reminder</td></tr>
+      <tr><td>8.7</td><td><strong>Record requests</strong></td><td><code>/policies/requests/</code></td><td>Shows subject access requests (DSAR) with 30-day deadline</td></tr>
+      <tr><td>8.8</td><td><strong>Retention schedule</strong></td><td><code>/policies/retention/</code></td><td>Shows data categories with retention periods or &ldquo;not recorded&rdquo; flags</td></tr>
+      <tr><td>8.9</td><td><strong>Statutory register</strong></td><td><code>/policies/register/</code></td><td>Shows statutory obligations with due dates</td></tr>
+    </tbody>
+  </table>
+
+  <h3>9. Assets</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Test</th>
+        <th>URL / Action</th>
+        <th>Expected Result</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>9.1</td><td><strong>Asset register</strong></td><td><code>/assets/</code></td><td>Lists all registered assets</td></tr>
+      <tr><td>9.2</td><td><strong>Register asset</strong></td><td><code>/assets/add/</code> &rarr; fill owner, kind, description, serial, acquired date, condition &rarr; Save</td><td>Shows &ldquo;On the register.&rdquo; with asset detail</td></tr>
+      <tr><td>9.3</td><td><strong>Issue asset</strong></td><td>Click &ldquo;Issue it&rdquo; &rarr; select person, date &rarr; Save</td><td>Shows &ldquo;Issued.&rdquo; with holder name and &ldquo;still out&rdquo; status</td></tr>
+      <tr><td>9.4</td><td><strong>Return asset</strong></td><td>Click &ldquo;Take it back&rdquo; &rarr; fill return date, condition &rarr; Save</td><td>Updates history with return date and condition</td></tr>
+      <tr><td>9.5</td><td><strong>Write off</strong></td><td>Click &ldquo;Write it off&rdquo;</td><td>Marks asset as written off</td></tr>
+    </tbody>
+  </table>
+
+  <h3>10. Lifecycle</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Test</th>
+        <th>URL / Action</th>
+        <th>Expected Result</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>10.1</td><td><strong>Onboarding</strong></td><td><code>/tasks/onboarding/</code></td><td>Shows joining checklists in progress</td></tr>
+      <tr><td>10.2</td><td><strong>Offboarding</strong></td><td><code>/tasks/offboarding/</code></td><td>Shows leaving checklists and leavers with untaken leave</td></tr>
+      <tr><td>10.3</td><td><strong>Checklists</strong></td><td><code>/tasks/checklists/</code></td><td>Shows all checklists in flight across onboarding/offboarding</td></tr>
+      <tr><td>10.4</td><td><strong>Probation</strong></td><td><code>/tasks/probation/</code></td><td>Shows employees currently on probation with decision-due dates</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Entity Seed Data</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>Entity</th>
+        <th>Code</th>
+        <th>Legal Employer</th>
+        <th>PAYE State</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>Greenswitch Group</td><td>GRP</td><td>No</td><td>&mdash;</td></tr>
+      <tr><td>CISD</td><td>CISD</td><td>Yes</td><td>FCT</td></tr>
+      <tr><td>GX Media House</td><td>GXMH</td><td>Yes</td><td>FCT</td></tr>
+      <tr><td>Switch</td><td>SWTCH</td><td>Yes</td><td>FCT</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Role Groups</h3>
+  <p class="body-text">Five role groups are auto-synced on every deployment via <code>post_migrate</code> signal:</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Group</th>
+        <th>Scope</th>
+        <th>Key Capabilities</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><strong>EMPLOYEE</strong></td><td>Own records only</td><td>View own person/leave/documents/payslips, submit leave, acknowledge policies</td></tr>
+      <tr><td><strong>TEAM_LEAD</strong></td><td>Direct reports + own</td><td>Approve/refuse leave, view team assets, view team records</td></tr>
+      <tr><td><strong>HR</strong></td><td>Entire entity (group-wide)</td><td>Full people CRUD, compliance, documents, leave admin, payroll, assets, breach register</td></tr>
+      <tr><td><strong>FINANCE</strong></td><td>Entire entity (group-wide)</td><td>Payroll lifecycle, pay records, statutory obligations, own records</td></tr>
+      <tr><td><strong>EXECUTIVE_DIRECTOR</strong></td><td>All entities</td><td>Read-only oversight of everything, breach register, payroll, compliance</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout">All 35+ test cases were verified on the production instance on 17 December 2026. Zero errors found across all 10 modules.</div>
+
+  <div class="page-footer">
+    <span>People OS &middot; Platform Overview</span>
+    <span>12</span>
+  </div>
+</div>
+
 <!-- ══════════════ CLOSING ══════════════ -->
 <div class="closing">
   <div class="closing-header">

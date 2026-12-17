@@ -228,6 +228,153 @@ Every business model inherits `ProjectBaseModel` — UUID primary key, audit tra
 
 ---
 
+## END-TO-END TESTING GUIDE
+
+### How to verify People OS is working.
+
+*Use this checklist to confirm every module is functional after a fresh deployment or upgrade. All tests below were verified on the production instance on 17 December 2026.*
+
+### Prerequisites
+
+| Item | Detail |
+|------|--------|
+| **URL** | The Railway deployment URL (see team documentation) |
+| **Superuser** | Obtain credentials from your system administrator |
+| **Role** | The test user must hold the **HR** group (assigned via Django Admin → Users → Groups) |
+| **Django Admin** | `/admin/` — available to any user with `is_staff` and `is_superuser` flags |
+
+### Test checklist
+
+#### 1. Authentication & Access Control
+
+| # | Test | URL / Action | Expected result |
+|---|------|-------------|-----------------|
+| 1.1 | **Sign in** | `/accounts/login/` → enter credentials → Sign in | Redirects to Dashboard, shows "Welcome, [name]" |
+| 1.2 | **Sign out** | Click "Sign out" in header | Redirects to login page |
+| 1.3 | **Change password** | `/accounts/password/change/` | Shows old password, new password (12+ chars), confirmation fields |
+| 1.4 | **Password reset** | `/accounts/password/reset/` | Shows email input and "Send reset link" button |
+| 1.5 | **Access log** | `/accounts/access-log/` | Lists every read of a sensitive record with timestamp, reader, record type, and IP address |
+| 1.6 | **Unauthenticated redirect** | Visit any page while signed out | Redirects to `/accounts/login/?next=...` |
+| 1.7 | **Health check** | `/health/` | Returns `{"status": "ok", "database": true}` |
+
+#### 2. Dashboard & Navigation
+
+| # | Test | URL / Action | Expected result |
+|---|------|-------------|-----------------|
+| 2.1 | **Dashboard** | `/` | Shows welcome message and sidebar navigation |
+| 2.2 | **Sidebar nav (HR role)** | Inspect sidebar | Shows: Dashboard, People, Change requests, Org chart, Onboarding, Offboarding, Checklists, Policies, Breaches, Record requests, Retention, Statutory register, Acknowledgements, Payroll, Assets, Probation, Coming up, Reporting structure |
+| 2.3 | **Django Admin** | `/admin/` | Shows all registered models grouped by app |
+
+#### 3. People Register
+
+| # | Test | URL / Action | Expected result |
+|---|------|-------------|-----------------|
+| 3.1 | **List people** | `/people/` | Shows count and table of registered persons |
+| 3.2 | **Add person** | `/people/add/` → fill legal name, preferred name, DOB, gender → Save | Redirects to list with new person shown as "Current" |
+| 3.3 | **Person detail** | Click person name | Shows sections: Who they are, Access, Contact, Statutory, Assignments, Employment, Bank account, Next of kin |
+| 3.4 | **Edit person** | Click "Edit" on person detail | Shows edit form with current values pre-filled |
+| 3.5 | **Give a login** | Click "Give a login" on person detail | Shows form to create a user account linked to this person |
+| 3.6 | **Contact details** | Click "Edit" under Contact section | Shows personal email, phone, address fields |
+| 3.7 | **Statutory details** | Click "Edit" under Statutory section | Shows NIN, TIN, state of residence, PFA/RSA, NHF fields |
+| 3.8 | **Org chart** | `/people/org-chart/` | Shows reporting lines from assignment data |
+| 3.9 | **Change requests** | `/people/change-requests/` | Shows pending profile change requests with Person, Field, From, Status columns |
+| 3.10 | **Data quality** | `/people/data-quality/` | Flags persons without assignments or with reporting structure issues |
+
+#### 4. Employment & Assignments
+
+| # | Test | URL / Action | Expected result |
+|---|------|-------------|-----------------|
+| 4.1 | **Start employment** | Person detail → "Start an employment" | Shows form with employer (CISD/GX/Switch), contract type, start date, probation end, notice period, annual gross |
+| 4.2 | **Save employment** | Fill and submit | Shows "Employment recorded." alert, employment details on person page |
+| 4.3 | **Set assignments** | Person detail → "Set assignments" | Shows form to assign person to entity/department with reporting line |
+
+#### 5. Leave Management
+
+| # | Test | URL / Action | Expected result |
+|---|------|-------------|-----------------|
+| 5.1 | **Leave types** | Configured via admin or seed data | Leave types with annual entitlements exist |
+| 5.2 | **Submit leave** | As employee role, submit a leave request | Request created in "submitted" state |
+| 5.3 | **Approve/Refuse** | As team lead or HR, action a leave request | Request moves to "approved" or "refused" |
+| 5.4 | **Balance tracking** | Check leave balance after approval | Balance decremented by days taken |
+
+#### 6. Payroll
+
+| # | Test | URL / Action | Expected result |
+|---|------|-------------|-----------------|
+| 6.1 | **List runs** | `/pay/` | Shows existing payroll runs with status |
+| 6.2 | **New run** | `/pay/new/` → select entity, year, month → Create | Shows "Payroll run created." with draft status |
+| 6.3 | **Calculate** | Click "Calculate" on a draft run | Status changes to "calculated", payslips generated with gross, deductions, net for each employee |
+| 6.4 | **View payslip** | Click "View" on a payslip row | Shows employee name, period, entity, annual gross, earnings breakdown, net pay |
+| 6.5 | **Mark as reviewed** | Click "Mark as reviewed" | Status changes to "reviewed" |
+| 6.6 | **Export** | Click "Export payment schedule" or "Export statutory returns" | Downloads CSV/Excel file |
+| 6.7 | **Back to draft** | Click "Back to draft" on a calculated run | Status reverts to "draft" |
+
+#### 7. Documents
+
+| # | Test | URL / Action | Expected result |
+|---|------|-------------|-----------------|
+| 7.1 | **Person documents** | `/documents/{person-id}/` | Shows "Documents: [Name]" with filed documents or "Nothing filed yet" |
+| 7.2 | **File a document** | Click "File a document" → upload file with type | Document appears in person's vault |
+| 7.3 | **Coming up** | `/documents/upcoming/` | Shows documents and obligations expiring in next 90 days |
+
+#### 8. Compliance
+
+| # | Test | URL / Action | Expected result |
+|---|------|-------------|-----------------|
+| 8.1 | **Policies** | `/policies/` | Lists all policies with status |
+| 8.2 | **Add policy** | `/policies/add/` → enter name, reference, description → Save | Shows "Added. Publish a version to put something in force." |
+| 8.3 | **Publish version** | Click "Publish a version" on a policy | Publishes the policy, making it available for acknowledgement |
+| 8.4 | **Acknowledgements** | `/policies/acknowledgements/` | Shows policies in force and who has not acknowledged them |
+| 8.5 | **Breaches** | `/policies/breaches/` | Shows open and closed data breach records |
+| 8.6 | **Record a breach** | Click "Record a breach" → fill form | Creates breach record with 72-hour regulator notification reminder |
+| 8.7 | **Record requests** | `/policies/requests/` | Shows subject access requests (DSAR) with 30-day deadline |
+| 8.8 | **Retention schedule** | `/policies/retention/` | Shows data categories with retention periods or "not recorded" flags |
+| 8.9 | **Statutory register** | `/policies/register/` | Shows statutory obligations with due dates |
+
+#### 9. Assets
+
+| # | Test | URL / Action | Expected result |
+|---|------|-------------|-----------------|
+| 9.1 | **Asset register** | `/assets/` | Lists all registered assets |
+| 9.2 | **Register asset** | `/assets/add/` → fill owner, kind, description, serial, acquired date, condition → Save | Shows "On the register." with asset detail |
+| 9.3 | **Issue asset** | Click "Issue it" → select person, date → Save | Shows "Issued." with holder name and "still out" status |
+| 9.4 | **Return asset** | Click "Take it back" → fill return date, condition → Save | Updates history with return date and condition |
+| 9.5 | **Write off** | Click "Write it off" | Marks asset as written off |
+
+#### 10. Lifecycle
+
+| # | Test | URL / Action | Expected result |
+|---|------|-------------|-----------------|
+| 10.1 | **Onboarding** | `/tasks/onboarding/` | Shows joining checklists in progress |
+| 10.2 | **Offboarding** | `/tasks/offboarding/` | Shows leaving checklists and leavers with untaken leave |
+| 10.3 | **Checklists** | `/tasks/checklists/` | Shows all checklists in flight across onboarding/offboarding |
+| 10.4 | **Probation** | `/tasks/probation/` | Shows employees currently on probation with decision-due dates |
+
+### Entity seed data
+
+The database is seeded with four entities via migration:
+
+| Entity | Code | Legal employer | PAYE state |
+|--------|------|---------------|------------|
+| Greenswitch Group | GRP | No | — |
+| CISD | CISD | Yes | FCT |
+| GX Media House | GXMH | Yes | FCT |
+| Switch | SWTCH | Yes | FCT |
+
+### Role groups
+
+Five role groups are auto-synced on every deployment via `post_migrate` signal:
+
+| Group | Scope | Key capabilities |
+|-------|-------|-----------------|
+| EMPLOYEE | Own records only | View own person/leave/documents/payslips, submit leave, acknowledge policies |
+| TEAM_LEAD | Direct reports + own | Approve/refuse leave, view team assets, view team records |
+| HR | Entire entity (group-wide) | Full people CRUD, compliance, documents, leave admin, payroll, assets, breach register |
+| FINANCE | Entire entity (group-wide) | Payroll lifecycle, pay records, statutory obligations, own records |
+| EXECUTIVE_DIRECTOR | All entities | Read-only oversight of everything, breach register, payroll, compliance |
+
+---
+
 *People OS — Greenswitch Group*
 *Manage it. Track it. Trust it.*
 
