@@ -1,0 +1,1190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>People OS — Platform Overview 2026</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --navy: #0a1929;
+    --navy-light: #132f4c;
+    --gold: #e8a838;
+    --gold-light: #f5c563;
+    --cream: #fdf8f0;
+    --white: #ffffff;
+    --text: #1a2a3a;
+    --text-light: #4a5a6a;
+    --border: #e2e8f0;
+    --green: #22c55e;
+  }
+
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    color: var(--text);
+    line-height: 1.6;
+    background: var(--white);
+  }
+
+  /* ── Cover Page ── */
+  .cover {
+    background: var(--navy);
+    color: var(--white);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 80px 60px;
+    page-break-after: always;
+    position: relative;
+  }
+
+  .cover-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    position: absolute;
+    top: 40px;
+    left: 60px;
+    right: 60px;
+    border-bottom: 1px solid rgba(255,255,255,0.2);
+    padding-bottom: 16px;
+  }
+
+  .cover-logo {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+  }
+
+  .cover-logo span { color: var(--gold); }
+
+  .cover-label {
+    font-size: 12px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.6);
+  }
+
+  .cover h1 {
+    font-size: 72px;
+    font-weight: 900;
+    line-height: 1.05;
+    margin-bottom: 10px;
+    letter-spacing: -2px;
+  }
+
+  .cover h1 em {
+    color: var(--gold);
+    font-style: italic;
+  }
+
+  .cover .tagline {
+    font-size: 18px;
+    font-style: italic;
+    color: rgba(255,255,255,0.7);
+    max-width: 500px;
+    margin-top: 20px;
+    line-height: 1.6;
+  }
+
+  .cover-footer {
+    position: absolute;
+    bottom: 40px;
+    left: 60px;
+    right: 60px;
+    display: flex;
+    justify-content: space-between;
+    border-top: 1px solid rgba(255,255,255,0.2);
+    padding-top: 16px;
+    font-size: 13px;
+    color: rgba(255,255,255,0.5);
+  }
+
+  /* ── Section Pages ── */
+  .page {
+    padding: 60px;
+    page-break-before: always;
+    min-height: 100vh;
+    position: relative;
+  }
+
+  .page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 40px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .page-header .logo {
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--navy);
+  }
+
+  .page-header .logo span { color: var(--gold); }
+
+  .page-header .section-label {
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--text-light);
+  }
+
+  .section-tag {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin-bottom: 8px;
+  }
+
+  .page h2 {
+    font-size: 42px;
+    font-weight: 900;
+    line-height: 1.1;
+    color: var(--navy);
+    margin-bottom: 20px;
+    letter-spacing: -1px;
+  }
+
+  .page h2 em {
+    color: var(--gold);
+    font-style: italic;
+  }
+
+  .page h3 {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--navy);
+    margin: 32px 0 16px;
+  }
+
+  .lead {
+    font-size: 17px;
+    font-style: italic;
+    font-weight: 500;
+    color: var(--navy);
+    line-height: 1.6;
+    margin-bottom: 24px;
+    max-width: 600px;
+  }
+
+  .body-text {
+    font-size: 15px;
+    color: var(--text);
+    line-height: 1.7;
+    margin-bottom: 20px;
+    max-width: 680px;
+  }
+
+  /* ── Capability Bullets ── */
+  .capability-list {
+    list-style: none;
+    margin: 24px 0;
+  }
+
+  .capability-list li {
+    padding: 20px 24px;
+    border-bottom: 1px dotted var(--border);
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+  }
+
+  .capability-list li .arrow {
+    color: var(--gold);
+    font-size: 18px;
+    font-weight: 700;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+
+  .capability-list li strong {
+    color: var(--navy);
+  }
+
+  /* ── Numbered Problems ── */
+  .problem {
+    display: flex;
+    gap: 24px;
+    align-items: flex-start;
+    padding: 24px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .problem-num {
+    font-size: 36px;
+    font-weight: 900;
+    font-style: italic;
+    color: var(--gold);
+    flex-shrink: 0;
+    line-height: 1;
+    min-width: 50px;
+  }
+
+  .problem h4 {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--navy);
+    margin-bottom: 8px;
+  }
+
+  .problem p {
+    font-size: 14px;
+    color: var(--text-light);
+    line-height: 1.6;
+  }
+
+  /* ── Callout Box ── */
+  .callout {
+    background: var(--cream);
+    border-left: 4px solid var(--gold);
+    padding: 20px 24px;
+    margin: 32px 0;
+    font-style: italic;
+    color: var(--navy);
+    font-size: 15px;
+    line-height: 1.6;
+    font-weight: 500;
+  }
+
+  /* ── Steps Row ── */
+  .steps-container {
+    background: var(--cream);
+    border-radius: 12px;
+    padding: 32px;
+    margin: 32px 0;
+  }
+
+  .steps-label {
+    text-align: center;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--navy);
+    margin-bottom: 20px;
+  }
+
+  .steps-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+  }
+
+  .step-card {
+    background: var(--white);
+    border-radius: 8px;
+    padding: 20px;
+    text-align: center;
+    position: relative;
+  }
+
+  .step-card:last-child {
+    background: var(--navy);
+    color: var(--white);
+  }
+
+  .step-card .step-num {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--text-light);
+    margin-bottom: 8px;
+  }
+
+  .step-card:last-child .step-num { color: rgba(255,255,255,0.6); }
+
+  .step-card .step-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--navy);
+    margin-bottom: 6px;
+  }
+
+  .step-card:last-child .step-title {
+    color: var(--white);
+  }
+
+  .step-card .step-desc {
+    font-size: 12px;
+    color: var(--text-light);
+    font-style: italic;
+  }
+
+  .step-card:last-child .step-desc {
+    color: var(--gold);
+    font-style: italic;
+  }
+
+  .steps-footer {
+    text-align: center;
+    font-size: 13px;
+    color: var(--text-light);
+    margin-top: 16px;
+  }
+
+  /* ── Capability Grid ── */
+  .cap-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 24px;
+    margin: 32px 0;
+  }
+
+  .cap-card {
+    padding: 0;
+  }
+
+  .cap-card .cap-icon {
+    font-size: 24px;
+    margin-bottom: 10px;
+    display: block;
+    width: 40px;
+    height: 40px;
+    background: var(--cream);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .cap-card h4 {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--navy);
+    margin-bottom: 8px;
+  }
+
+  .cap-card p {
+    font-size: 13px;
+    color: var(--text-light);
+    line-height: 1.5;
+  }
+
+  /* ── Tables ── */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 24px 0;
+    font-size: 14px;
+  }
+
+  thead th {
+    background: var(--cream);
+    color: var(--text-light);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    text-align: left;
+    padding: 12px 16px;
+    border-bottom: 2px solid var(--border);
+  }
+
+  tbody td {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+    line-height: 1.5;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  .status-badge {
+    display: inline-block;
+    background: #dcfce7;
+    color: #15803d;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 20px;
+  }
+
+  /* ── Feature Cards (2x3 grid for security) ── */
+  .feature-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 20px;
+    margin: 32px 0;
+  }
+
+  .feature-card {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 24px;
+  }
+
+  .feature-card .feat-icon {
+    font-size: 20px;
+    margin-bottom: 12px;
+  }
+
+  .feature-card h4 {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--navy);
+    margin-bottom: 8px;
+  }
+
+  .feature-card p {
+    font-size: 13px;
+    color: var(--text-light);
+    line-height: 1.6;
+  }
+
+  /* ── Dashboard Mock ── */
+  .dashboard-mock {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin: 24px 0;
+  }
+
+  .dash-card {
+    background: var(--cream);
+    border-radius: 8px;
+    padding: 20px;
+  }
+
+  .dash-card.alert {
+    background: var(--navy);
+    color: var(--white);
+  }
+
+  .dash-card .dash-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--text-light);
+    margin-bottom: 8px;
+  }
+
+  .dash-card.alert .dash-label { color: rgba(255,255,255,0.6); }
+
+  .dash-card .dash-value {
+    font-size: 28px;
+    font-weight: 800;
+    color: var(--navy);
+    line-height: 1.2;
+  }
+
+  .dash-card.alert .dash-value { color: var(--gold); }
+
+  .dash-card .dash-sub {
+    font-size: 12px;
+    color: var(--text-light);
+    margin-top: 4px;
+  }
+
+  .dash-card.alert .dash-sub { color: rgba(255,255,255,0.5); }
+
+  /* ── Local Design Grid ── */
+  .local-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 20px;
+    margin: 32px 0;
+  }
+
+  .local-card {
+    background: var(--cream);
+    border-radius: 10px;
+    padding: 28px;
+  }
+
+  .local-card .local-big {
+    font-size: 36px;
+    font-weight: 900;
+    color: var(--gold);
+    margin-bottom: 8px;
+  }
+
+  .local-card h4 {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--navy);
+    margin-bottom: 8px;
+  }
+
+  .local-card p {
+    font-size: 13px;
+    color: var(--text-light);
+    line-height: 1.6;
+  }
+
+  /* ── Bottom Row ── */
+  .bottom-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin: 32px 0;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+  }
+
+  .bottom-row h4 {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--navy);
+    margin-bottom: 6px;
+  }
+
+  .bottom-row p {
+    font-size: 12px;
+    color: var(--text-light);
+    line-height: 1.5;
+  }
+
+  /* ── Onboarding Steps ── */
+  .onboard-list {
+    list-style: none;
+    margin: 24px 0;
+  }
+
+  .onboard-list li {
+    padding: 20px 0;
+    border-bottom: 1px dotted var(--border);
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+  }
+
+  .onboard-list li .arrow {
+    color: var(--gold);
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  .onboard-list li strong {
+    color: var(--navy);
+  }
+
+  /* ── Closing Page ── */
+  .closing {
+    background: var(--navy);
+    color: var(--white);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 80px 60px;
+    page-break-before: always;
+    position: relative;
+  }
+
+  .closing-header {
+    position: absolute;
+    top: 40px;
+    left: 60px;
+    right: 60px;
+    border-bottom: 1px solid rgba(255,255,255,0.2);
+    padding-bottom: 16px;
+  }
+
+  .closing-logo {
+    font-size: 22px;
+    font-weight: 800;
+  }
+
+  .closing-logo span { color: var(--gold); }
+
+  .closing h2 {
+    font-size: 64px;
+    font-weight: 900;
+    line-height: 1.1;
+    margin-bottom: 24px;
+    letter-spacing: -1.5px;
+  }
+
+  .closing h2 em {
+    color: var(--gold);
+    font-style: italic;
+  }
+
+  .closing .closing-text {
+    font-size: 17px;
+    font-style: italic;
+    color: rgba(255,255,255,0.7);
+    max-width: 500px;
+    line-height: 1.6;
+    margin-bottom: 48px;
+  }
+
+  .closing-footer {
+    position: absolute;
+    bottom: 40px;
+    left: 60px;
+    right: 60px;
+    display: flex;
+    justify-content: space-between;
+    border-top: 1px solid rgba(255,255,255,0.2);
+    padding-top: 16px;
+    font-size: 13px;
+    color: rgba(255,255,255,0.5);
+  }
+
+  .page-footer {
+    position: absolute;
+    bottom: 30px;
+    left: 60px;
+    right: 60px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text-light);
+  }
+
+  .code-tree {
+    background: var(--navy);
+    color: #a3bfdb;
+    border-radius: 10px;
+    padding: 24px 28px;
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    font-size: 14px;
+    line-height: 1.8;
+    margin: 24px 0;
+  }
+
+  @media print {
+    .page { min-height: auto; page-break-inside: avoid; }
+    .cover, .closing { min-height: auto; }
+    body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ══════════════ COVER ══════════════ -->
+<div class="cover">
+  <div class="cover-header">
+    <div class="cover-logo">People<span>OS</span></div>
+    <div class="cover-label">Platform Overview &middot; 2026</div>
+  </div>
+
+  <h1>Manage every<br>person.<br><em>Like one team.</em></h1>
+
+  <p class="tagline">A people operations platform for Greenswitch Group — turning spreadsheets, paper files, and scattered WhatsApp threads into one clean system of record.</p>
+
+  <div class="cover-footer">
+    <span>Manage it. Track it. Trust it.</span>
+    <span>Greenswitch Group</span>
+  </div>
+</div>
+
+<!-- ══════════════ OVERVIEW ══════════════ -->
+<div class="page">
+  <div class="page-header">
+    <div class="logo">People<span>OS</span></div>
+    <div class="section-label">Introduction &middot; 02</div>
+  </div>
+
+  <div class="section-tag">Overview</div>
+  <h2>What People OS <em>is.</em></h2>
+
+  <p class="lead">People OS is the operational system Greenswitch Group uses to know, at any moment, exactly where every team member stands — their role, their leave, their pay, their documents, and their compliance status.</p>
+
+  <p class="body-text">One platform — from the Executive Director down to every employee across three entities — that replaces the manual HR processes most growing Nigerian organisations default to. People records, leave management, payroll, compliance tracking, document storage, and asset registers all live in one system, with one truth per person per day.</p>
+
+  <h3>Three capabilities anchor the platform.</h3>
+
+  <ul class="capability-list">
+    <li>
+      <span class="arrow">→</span>
+      <div><strong>A multi-entity control plane.</strong> Three companies (CISD, GX Media House, Switch) run independently under one group; the Executive Director sees everything, while each entity's HR and Finance see only their own people.</div>
+    </li>
+    <li>
+      <span class="arrow">→</span>
+      <div><strong>Scope instead of suspicion.</strong> Every query is filtered by who is asking. An employee sees their own records. A Team Lead sees their direct reports. HR sees their entity. The system enforces this automatically — no one has to remember who should see what.</div>
+    </li>
+    <li>
+      <span class="arrow">→</span>
+      <div><strong>Accountability without ceremony.</strong> Five role tiers with clear permission boundaries — the system enforces what each person can do, from viewing their own payslip to approving a leave request to running a full payroll cycle.</div>
+    </li>
+  </ul>
+
+  <p class="body-text">The pages that follow describe what People OS does, what it looks like in use, and the specific Nigerian HR realities it is built for.</p>
+
+  <div class="page-footer">
+    <span>People OS &middot; Platform Overview</span>
+    <span>02</span>
+  </div>
+</div>
+
+<!-- ══════════════ THE PROBLEM ══════════════ -->
+<div class="page">
+  <div class="page-header">
+    <div class="logo">People<span>OS</span></div>
+    <div class="section-label">The Problem &middot; 03</div>
+  </div>
+
+  <div class="section-tag">The Problem It Solves</div>
+  <h2>The cost of managing people <em>blind.</em></h2>
+
+  <p class="lead">Most growing Nigerian organisations are not under-performing because they lack talent. They are under-performing because they are being run by the chaos that scales with headcount.</p>
+
+  <div class="problem">
+    <div class="problem-num">01</div>
+    <div>
+      <h4>Paper files treated as "the system."</h4>
+      <p>Employee records live in filing cabinets, personal laptops, and shared Google Drives. When someone asks "is Chinedu's NSITF up to date?" the answer takes a phone call, a dig through folders, and sometimes a guess. People OS puts every record in one searchable, auditable place.</p>
+    </div>
+  </div>
+
+  <div class="problem">
+    <div class="problem-num">02</div>
+    <div>
+      <h4>4–8 hours a month lost to leave coordination.</h4>
+      <p>The average HR officer in a 20-person company spends half a day every month reconciling leave requests across WhatsApp messages, email threads, and paper forms. People OS gives every leave request a state machine — drafted, submitted, approved, refused, or cancelled — with a full audit trail.</p>
+    </div>
+  </div>
+
+  <div class="problem">
+    <div class="problem-num">03</div>
+    <div>
+      <h4>Payroll as a monthly fire drill.</h4>
+      <p>Without a system that knows each person's basic salary, allowances, deductions, and tax bands, payroll is rebuilt from scratch every month. People OS walks payroll through five states — Draft → Calculated → Reviewed → Approved → Disbursed — with each step owned by a specific role.</p>
+    </div>
+  </div>
+
+  <div class="problem">
+    <div class="problem-num">04</div>
+    <div>
+      <h4>Compliance deadlines missed because nobody is watching.</h4>
+      <p>Pension remittances, NSITF contributions, tax filings — each has a deadline that matters. People OS tracks every statutory obligation with effective dates, expiry alerts, and proof-of-filing uploads.</p>
+    </div>
+  </div>
+
+  <div class="callout">People OS turns "who handles what for whom?" from a question that takes three phone calls into one screen that is always current.</div>
+
+  <div class="page-footer">
+    <span>People OS &middot; Platform Overview</span>
+    <span>03</span>
+  </div>
+</div>
+
+<!-- ══════════════ WHAT THE SYSTEM DOES ══════════════ -->
+<div class="page">
+  <div class="page-header">
+    <div class="logo">People<span>OS</span></div>
+    <div class="section-label">The System &middot; 04</div>
+  </div>
+
+  <div class="section-tag">What People OS Does</div>
+  <h2>From group HQ to every entity. <em>One operational fabric.</em></h2>
+
+  <p class="body-text">People OS is one system with one data model — serving every role from the employee checking their leave balance to the Executive Director reviewing group-wide payroll. Each sees the slice of the organisation their role is accountable for.</p>
+
+  <div class="steps-container">
+    <div class="steps-label">The Employee Lifecycle</div>
+    <div class="steps-row">
+      <div class="step-card">
+        <div class="step-num">Step 01</div>
+        <div class="step-title">Person joins</div>
+        <div class="step-desc">onboarding &middot; entity assignment</div>
+      </div>
+      <div class="step-card">
+        <div class="step-num">Step 02</div>
+        <div class="step-title">Day-to-day ops</div>
+        <div class="step-desc">leave &middot; documents &middot; assets</div>
+      </div>
+      <div class="step-card">
+        <div class="step-num">Step 03</div>
+        <div class="step-title">Growth &amp; compliance</div>
+        <div class="step-desc">statutory renewals &middot; pay reviews</div>
+      </div>
+      <div class="step-card">
+        <div class="step-num">Step 04</div>
+        <div class="step-title">HR sees the whole picture</div>
+        <div class="step-desc">always current</div>
+      </div>
+    </div>
+    <div class="steps-footer">One register across every entity. One timeline. One source of truth.</div>
+  </div>
+
+  <h3>Core capabilities</h3>
+  <div class="cap-grid">
+    <div class="cap-card">
+      <div class="cap-icon">👤</div>
+      <h4>People Register</h4>
+      <p>Central register of all personnel across three entities. Legal name, employee ID, entity, role, employment type, contact details, and bank information. Duplicate-name detection on entry.</p>
+    </div>
+    <div class="cap-card">
+      <div class="cap-icon">📅</div>
+      <h4>Leave Management</h4>
+      <p>Five-state workflow (Draft → Submitted → Approved / Refused / Cancelled). Configurable leave types, approval delegation, and balance tracking per person per year.</p>
+    </div>
+    <div class="cap-card">
+      <div class="cap-icon">💰</div>
+      <h4>Payroll</h4>
+      <p>Monthly payroll with five states (Draft → Calculated → Reviewed → Approved → Disbursed). PAYE, pension, NHIS, NSITF, housing fund. Per-person allowances and deductions.</p>
+    </div>
+    <div class="cap-card">
+      <div class="cap-icon">📄</div>
+      <h4>Documents</h4>
+      <p>Typed document storage per person — contracts, offer letters, ID copies, certificates. Upload with metadata and version tracking.</p>
+    </div>
+    <div class="cap-card">
+      <div class="cap-icon">✅</div>
+      <h4>Compliance</h4>
+      <p>Statutory card per person: Pension, NHIS, NSITF, TIN, NHF. Each with provider, ID number, effective/expiry dates, and proof-of-filing. Bulk editing for HR.</p>
+    </div>
+    <div class="cap-card">
+      <div class="cap-icon">🏷️</div>
+      <h4>Assets &amp; Lifecycle</h4>
+      <p>Company asset register with assignment tracking. Employment events — hires, promotions, transfers, separations — each effective-dated and immutable.</p>
+    </div>
+  </div>
+
+  <div class="page-footer">
+    <span>People OS &middot; Platform Overview</span>
+    <span>04</span>
+  </div>
+</div>
+
+<!-- ══════════════ A DAY IN THE PLATFORM ══════════════ -->
+<div class="page">
+  <div class="page-header">
+    <div class="logo">People<span>OS</span></div>
+    <div class="section-label">In Practice &middot; 05</div>
+  </div>
+
+  <div class="section-tag">A Day in the Platform</div>
+  <h2>What HR actually <em>sees.</em></h2>
+
+  <p class="lead">Consider Adaeze — HR Officer at CISD, one of three companies under Greenswitch Group. Wednesday morning, 8:30 a.m. This is her first screen.</p>
+
+  <div class="dashboard-mock">
+    <div class="dash-card">
+      <div class="dash-label">Your Entity</div>
+      <div class="dash-value">CISD</div>
+      <div class="dash-sub">12 active staff</div>
+    </div>
+    <div class="dash-card">
+      <div class="dash-label">Pending Leave</div>
+      <div class="dash-value">2</div>
+      <div class="dash-sub">requests awaiting approval</div>
+    </div>
+    <div class="dash-card alert">
+      <div class="dash-label">Needs Attention</div>
+      <div class="dash-value">1</div>
+      <div class="dash-sub">NSITF renewal due</div>
+    </div>
+  </div>
+
+  <h3>Her people register — at a glance.</h3>
+  <p class="body-text">Every row is live. Every record is scoped to her entity and traceable to the person who last updated it.</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Employee ID</th>
+        <th>Role</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Chinedu Okafor</strong></td>
+        <td>CISD-001</td>
+        <td>Software Engineer</td>
+        <td><span class="status-badge">Active</span></td>
+      </tr>
+      <tr>
+        <td><strong>Amara Eze</strong></td>
+        <td>CISD-002</td>
+        <td>Product Designer</td>
+        <td><span class="status-badge">Active</span></td>
+      </tr>
+      <tr>
+        <td><strong>Tunde Bakare</strong></td>
+        <td>CISD-003</td>
+        <td>DevOps Engineer</td>
+        <td><span class="status-badge">Active</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p class="body-text">Adaeze clicks Chinedu's name. His NSITF card shows "Expires: 15 Jan 2027". She opens the statutory card, uploads the renewal document, and updates the expiry date. Done in forty seconds.</p>
+
+  <div class="callout">She can finally answer the only question that matters each morning: "is everyone's paperwork in order, and who needs attention today?"</div>
+
+  <div class="page-footer">
+    <span>People OS &middot; Platform Overview</span>
+    <span>05</span>
+  </div>
+</div>
+
+<!-- ══════════════ BUILT FOR NIGERIA ══════════════ -->
+<div class="page">
+  <div class="page-header">
+    <div class="logo">People<span>OS</span></div>
+    <div class="section-label">Built for Nigeria &middot; 06</div>
+  </div>
+
+  <div class="section-tag">Local by Design</div>
+  <h2>Built for Nigerian HR — <em>not translated for it.</em></h2>
+
+  <p class="body-text">People OS was built in Nigeria, for a Nigerian multi-entity context, from the first line of code. The tax bands, the pension calculation, the statutory bodies, and the compliance schedule all assume you operate here.</p>
+
+  <div class="local-grid">
+    <div class="local-card">
+      <div class="local-big">₦</div>
+      <h4>Naira-native, always.</h4>
+      <p>Every salary, allowance, deduction, and payslip is in Naira. Not a toggle on a US-dollar system. The tax bands, pension splits (8% / 10%), and statutory rates all follow Nigerian law.</p>
+    </div>
+    <div class="local-card">
+      <div class="local-big">PAYE</div>
+      <h4>Nigerian tax tables built in.</h4>
+      <p>PAYE is calculated against the actual CIT Act bands — ₦300k at 7%, ₦300k at 11%, ₦500k at 15%, ₦500k at 19%, ₦1.6m at 21%, above at 24%. Consolidated relief allowance included.</p>
+    </div>
+    <div class="local-card">
+      <div class="local-big">5</div>
+      <h4>Every statutory body tracked.</h4>
+      <p>Each employee's compliance card tracks Pension, NHIS, NSITF, TIN, and NHF — with provider, ID number, effective date, expiry, and proof of filing.</p>
+    </div>
+    <div class="local-card">
+      <div class="local-big">WAT</div>
+      <h4>On your clock.</h4>
+      <p>Timezone-aware at the system level, defaulting to West Africa Time. Reports group by your Monday, not London's or San Francisco's.</p>
+    </div>
+  </div>
+
+  <div class="bottom-row">
+    <div>
+      <h4>Standalone.</h4>
+      <p>Not a subsidiary of any foreign HR platform. Owned, operated, and supported locally.</p>
+    </div>
+    <div>
+      <h4>Transparent.</h4>
+      <p>Every permission, every scope rule, every audit trail field is visible and documented.</p>
+    </div>
+    <div>
+      <h4>Yours to keep.</h4>
+      <p>All data belongs to Greenswitch Group. The system is self-hosted — no vendor lock-in.</p>
+    </div>
+  </div>
+
+  <div class="callout">Your data belongs to you. Business data is stored under your own infrastructure. People OS does not sell, share, or mine your records.</div>
+
+  <div class="page-footer">
+    <span>People OS &middot; Platform Overview</span>
+    <span>06</span>
+  </div>
+</div>
+
+<!-- ══════════════ SECURITY ══════════════ -->
+<div class="page">
+  <div class="page-header">
+    <div class="logo">People<span>OS</span></div>
+    <div class="section-label">Trust &middot; 07</div>
+  </div>
+
+  <div class="section-tag">Security &amp; Trust</div>
+  <h2>Serious about the records <em>you keep here.</em></h2>
+
+  <p class="body-text">People OS holds personal data for real employees — names, bank details, salaries, tax IDs, medical scheme numbers. The security posture reflects that responsibility — defaults nobody has to remember to turn on.</p>
+
+  <div class="feature-grid">
+    <div class="feature-card">
+      <div class="feat-icon">🔒</div>
+      <h4>Entity-scoped access.</h4>
+      <p>Every query is automatically scoped to the requesting user's entity. An HR officer at CISD cannot see GX Media House's employees — not by URL manipulation, not by API, not by accident.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feat-icon">🔑</div>
+      <h4>Role-based permissions.</h4>
+      <p>Five roles — Employee, Team Lead, HR, Finance, Executive Director — each with explicit Django permissions. The system checks both "may this role do this?" and "whose data may they see?"</p>
+    </div>
+    <div class="feature-card">
+      <div class="feat-icon">🛡️</div>
+      <h4>Login rate limiting.</h4>
+      <p>Five failed sign-in attempts from the same username + IP locks that path for thirty minutes — without punishing everyone on a shared office connection.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feat-icon">📋</div>
+      <h4>Immutable audit trail.</h4>
+      <p>Every model inherits created_at, updated_at, created_by, updated_by. Business records cannot be deleted — only deactivated or superseded. Optimistic locking prevents overwrite.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feat-icon">⏰</div>
+      <h4>Session timeout.</h4>
+      <p>Idle sessions expire after 30 minutes. No "remember me" on a shared office computer.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feat-icon">🔐</div>
+      <h4>Password policy.</h4>
+      <p>Minimum 12 characters. Similarity, common-password, and numeric-only checks enforced at registration and every password change.</p>
+    </div>
+  </div>
+
+  <div class="page-footer">
+    <span>People OS &middot; Platform Overview</span>
+    <span>07</span>
+  </div>
+</div>
+
+<!-- ══════════════ ROLES ══════════════ -->
+<div class="page">
+  <div class="page-header">
+    <div class="logo">People<span>OS</span></div>
+    <div class="section-label">Accountability &middot; 08</div>
+  </div>
+
+  <div class="section-tag">Roles &amp; Accountability</div>
+  <h2>Five roles. One shared <em>accountability.</em></h2>
+
+  <p class="body-text">Every user belongs to exactly one entity and has exactly one role. Roles translate directly to what they can see and what they can do.</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Role</th>
+        <th>Primary Responsibility</th>
+        <th>Entity Scope</th>
+        <th>Key Permissions</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Employee</strong><br><span style="color:var(--text-light);font-size:12px;">Self-service</span></td>
+        <td>Views own records, submits leave requests, downloads own payslips</td>
+        <td>Own records only</td>
+        <td>View own person, request leave, view own documents</td>
+      </tr>
+      <tr>
+        <td><strong>Team Lead</strong><br><span style="color:var(--text-light);font-size:12px;">People leadership</span></td>
+        <td>Approves leave for direct reports, views team records</td>
+        <td>Direct reports + own</td>
+        <td>All Employee + approve/refuse leave for reports</td>
+      </tr>
+      <tr>
+        <td><strong>HR</strong><br><span style="color:var(--text-light);font-size:12px;">People operations</span></td>
+        <td>Manages people register, compliance, documents, leave administration</td>
+        <td>Entire entity</td>
+        <td>Full people management, compliance, documents, leave admin</td>
+      </tr>
+      <tr>
+        <td><strong>Finance</strong><br><span style="color:var(--text-light);font-size:12px;">Payroll &amp; pay</span></td>
+        <td>Runs payroll, manages pay records, reviews financials</td>
+        <td>Entire entity</td>
+        <td>Payroll lifecycle, pay record management</td>
+      </tr>
+      <tr>
+        <td><strong>Executive Director</strong><br><span style="color:var(--text-light);font-size:12px;">Full authority</span></td>
+        <td>Oversees all entities, final authority on group-wide decisions</td>
+        <td>All entities</td>
+        <td>All permissions across every entity</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout"><strong>Why entity scope matters.</strong> An HR officer at CISD manages twelve people. The HR officer at GX Media House manages eight. Neither can see the other's employees. The Executive Director sees all twenty-six across three entities. The system enforces this at the database query level — not with UI hiding, but with actual queryset filtering. A direct URL to someone else's record returns a 403, not a leak.</div>
+
+  <div class="page-footer">
+    <span>People OS &middot; Platform Overview</span>
+    <span>08</span>
+  </div>
+</div>
+
+<!-- ══════════════ TECHNICAL & STATUS ══════════════ -->
+<div class="page">
+  <div class="page-header">
+    <div class="logo">People<span>OS</span></div>
+    <div class="section-label">Technical &middot; 09</div>
+  </div>
+
+  <div class="section-tag">Technical Foundation &amp; Current Status</div>
+  <h2>What it runs on. <em>What is live.</em></h2>
+
+  <h3>The stack</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>Component</th>
+        <th>Technology</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><strong>Framework</strong></td><td>Django 5.2 LTS</td></tr>
+      <tr><td><strong>Database</strong></td><td>PostgreSQL 16</td></tr>
+      <tr><td><strong>Authentication</strong></td><td>Session-based with django-axes rate limiting</td></tr>
+      <tr><td><strong>Static files</strong></td><td>WhiteNoise with compressed manifest</td></tr>
+      <tr><td><strong>Application server</strong></td><td>Gunicorn</td></tr>
+      <tr><td><strong>Hosting</strong></td><td>Railway (PaaS)</td></tr>
+      <tr><td><strong>CI/CD</strong></td><td>GitHub Actions — lint, guardrails, tests, security audit, coverage gate</td></tr>
+      <tr><td><strong>Test suite</strong></td><td>2,379 tests, 100% pass rate</td></tr>
+      <tr><td><strong>Architecture</strong></td><td>Server-rendered (no SPA), 8 Django apps, 31+ models</td></tr>
+    </tbody>
+  </table>
+
+  <div class="code-tree">
+    Greenswitch Group<br>
+    ├── Entity: CISD<br>
+    │&nbsp;&nbsp;&nbsp;├── Person → Documents, Leave, Pay, Compliance, Assets, Lifecycle<br>
+    │&nbsp;&nbsp;&nbsp;└── Person → ...<br>
+    ├── Entity: GX Media House<br>
+    │&nbsp;&nbsp;&nbsp;└── Person → ...<br>
+    └── Entity: Switch<br>
+    &nbsp;&nbsp;&nbsp;&nbsp;└── Person → ...
+  </div>
+
+  <h3>Current release — December 2026</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>Module</th>
+        <th>Status</th>
+        <th>Coverage</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>Accounts &amp; Auth</td><td><span class="status-badge">Live</span></td><td>Login, logout, password change, session timeout, rate limiting</td></tr>
+      <tr><td>People Register</td><td><span class="status-badge">Live</span></td><td>Full CRUD, duplicate detection, entity scoping, search</td></tr>
+      <tr><td>Leave Management</td><td><span class="status-badge">Live</span></td><td>Request lifecycle, approval/refusal, delegation, balance tracking</td></tr>
+      <tr><td>Payroll</td><td><span class="status-badge">Live</span></td><td>Full 5-state lifecycle, PAYE calculation, pension, statutory deductions</td></tr>
+      <tr><td>Documents</td><td><span class="status-badge">Live</span></td><td>Upload, download, typed storage, per-person filing</td></tr>
+      <tr><td>Compliance</td><td><span class="status-badge">Live</span></td><td>Statutory cards (Pension, NHIS, NSITF, TIN, NHF), bulk edit</td></tr>
+      <tr><td>Assets</td><td><span class="status-badge">Live</span></td><td>Asset register, assignment, checkout/return</td></tr>
+      <tr><td>Lifecycle</td><td><span class="status-badge">Live</span></td><td>Employment events, effective dating</td></tr>
+    </tbody>
+  </table>
+
+  <p class="body-text" style="margin-top:16px;"><strong>2,379 automated tests. All passing. CI enforced on every pull request.</strong></p>
+
+  <div class="page-footer">
+    <span>People OS &middot; Platform Overview</span>
+    <span>09</span>
+  </div>
+</div>
+
+<!-- ══════════════ CLOSING ══════════════ -->
+<div class="closing">
+  <div class="closing-header">
+    <div class="closing-logo">People<span>OS</span></div>
+  </div>
+
+  <h2>Trust the<br>record.<br><em>Not the thread.</em></h2>
+
+  <p class="closing-text">Every change is timestamped, attributed, and versioned. The system is the source of truth — not a WhatsApp thread, not a spreadsheet, not a filing cabinet.</p>
+
+  <div class="closing-footer">
+    <span>People<strong style="color:var(--gold);">OS</strong> &middot; Manage it. Track it. Trust it.</span>
+    <span>&copy; 2026 Greenswitch Group</span>
+  </div>
+</div>
+
+</body>
+</html>
